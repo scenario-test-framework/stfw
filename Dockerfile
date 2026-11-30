@@ -14,7 +14,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # ビルド時に apk upgrade して、digest が古くてもパッケージは最新にする。
 # distroless にしない理由: プロセスプラグイン契約が「任意言語のユーザースクリプト実行」
 # のため、最低限 bash + ssh クライアントが必要
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:580c9ae79c0229cc381475fbfbed0d91fab5d6606e57cd78732f9836de109e90 AS base
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7 AS base
 
 # Google 公式の Chrome (Chrome for Testing の画面なし版 chrome-headless-shell)。invokeWeb (k6 ブラウザモード) 用。
 # Wolfi の chromium パッケージは更新が止まっているため使わない。apk のパッケージではないので Trivy には見えない。
