@@ -1,0 +1,33 @@
+# 初期化中に中断した run と、ジャーナル作成前の run だけでは履歴にならない。
+mkdir .stfw/runs/_20200103000000_3
+! exec stfw status
+stderr 'no runs'
+! exec stfw report
+stderr 'no runs'
+
+# 空のジャーナルに最初のイベントを記録すると、実行中でも既定の対象になる。
+cp started.jsonl .stfw/runs/_20200101000000_1/journal.jsonl
+exec stfw status
+stdout 'run_id: _20200101000000_1'
+stdout 'Started'
+exec stfw report
+exists .stfw/reports/runs/_20200101000000_1.html
+grep '_20200101000000_1' .stfw/reports/index.html
+! grep '>Unknown</span>' .stfw/reports/index.html
+! grep '_20200102000000_2|_20200103000000_3' .stfw/reports/index.html
+
+# 同名のディレクトリは空のジャーナルではない。読み込みの失敗を隠さない。
+mkdir .stfw/runs/_20200104000000_4/journal.jsonl
+! exec stfw status
+stderr 'journal.jsonl'
+exec stfw report _20200101000000_1
+grep '_20200104000000_4' .stfw/reports/index.html
+grep '>Unknown</span>' .stfw/reports/index.html
+
+-- stfw.yml --
+stfw:
+  project_version: 0.1.0
+-- .stfw/runs/_20200101000000_1/journal.jsonl --
+-- .stfw/runs/_20200102000000_2/journal.jsonl --
+-- started.jsonl --
+{"event":"node_start","ts":"2020-01-01T00:00:00Z","node_id":"_20200101000000_1+run","parent_id":"_20200101000000_1","node_type":"run"}

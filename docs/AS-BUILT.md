@@ -94,8 +94,8 @@ BC 間の共有は ID とジャーナルイベントのみである。notify・H
 | `stfw scenario scaffold <spec.yml> [--sync]` | spec ファイルパス | spec (structured yaml) からシナリオ骨格を生成 (spec → tree、§12 往復の入口)。既存シナリオディレクトリはエラー (`--sync` で差分同期: 追加/維持/削除) |
 | `stfw validate [scenario...]` | 省略時は全シナリオ | ディレクトリ規約・プラグイン解決可否・`config/config.yml` 存在を静的検証。エラー違反があれば exit 6、警告のみは exit 0 |
 | `stfw run [-d, --dry-run] [--from <path>] [--only <path>] [--resume[=<run_id>]] <scenario...>` | 1 つ以上のシナリオ名 | 内蔵ランナーで実行（§4, §5）。実行前に validate 相当の静的検証を自動実行。実行対象シナリオを run ワークスペースへ複製してから実行する（§5.7。`scenario/` 正本には書き込まない）。dry-run は execute / post_execute をスキップ。`--from` / `--only` は部分実行（§3.4。排他・指定時はシナリオ 1 つのみ。path は `{bizdate_dir}[/{process_dir}]` のシナリオ相対）。`--resume` は前 run のワークスペースを引き継ぐ resume（§5.8。値省略時は最新の**完了済み** run（成否は問わない。実行中・初期化中の run は除く）、指定時は `--resume=<run_id>` 形式）。終了コードは全 Success=0 / Warn あり（Error なし）=3 / Error あり=6（§4.6） |
-| `stfw status [run_id]` | 省略時は最新 run | ジャーナルをリプレイして階層ツリーとステータスを表示。stdout が端末のときはステータスを色付けする（Success=緑 / Warn=黄 / Error=赤 / Blocked=灰。パイプ時は色なし） |
-| `stfw report [run_id] [-o, --out <dir>]` | 省略時は最新 run / `.stfw/reports` | ジャーナルから HTML レポート（index.html + runs/{run_id}.html）を再生成 |
+| `stfw status [run_id]` | 省略時は開始済みの最新 run（§5.5） | ジャーナルをリプレイして階層ツリーとステータスを表示。stdout が端末のときはステータスを色付けする（Success=緑 / Warn=黄 / Error=赤 / Blocked=灰。パイプ時は色なし） |
+| `stfw report [run_id] [-o, --out <dir>]` | 省略時は開始済みの最新 run（§5.5）/ `.stfw/reports` | ジャーナルから HTML レポート（index.html + runs/{run_id}.html）を再生成 |
 | `stfw inventory list [group]` | 省略時は `all` | グループのホスト一覧を改行区切り出力（昇順・重複排除。未定義グループは空出力） |
 | `stfw inventory exists <group>` | group | グループの存在を `true` / `false` で出力 |
 | `stfw inventory arch <host>` | host | ホストに設定された arch を出力（未設定・未定義ホストは空行）。収集系プラグインが logfilter バイナリを arch 別に送り分けるために使う（§4.8） |
@@ -795,7 +795,11 @@ v0.2 の webhook_id 導出規則と同一（余分な `}` を付与していた 
 - step_end: 列挙済みステップの Pending からの正当な遷移
 - node_end: Started からの正当な遷移
 
-`ListRunIDs` は `.stfw/runs/` 直下の run_id 形式のディレクトリを昇順で返し、最新 run は昇順の末尾（= 採番時刻が最も新しいもの）。順序は採番時刻（`yyyymmddhhmmss` 部分）で決め、同一の採番時刻どうしは pid を**数値として**比較する（文字列比較だと桁数の異なる pid で順序が逆転するため）。この順序を `stfw status` / `stfw report` の最新 run、レポート一覧の並び、`--resume` の最新の完了済み run が共有する。
+`ListIssuedRunIDs` は `.stfw/runs/` 直下の run_id 形式のディレクトリを昇順で返す。順序は採番時刻（`yyyymmddhhmmss` 部分）で決め、同一の採番時刻どうしは pid を**数値として**比較する（文字列比較だと桁数の異なる pid で順序が逆転するため）。採番（§5.2）とハウスキープ（§5.6）は初期化中に中断した run も含めて扱う。
+
+`ListRunIDs` はこの順序を保ち、ジャーナルが未作成または 0 バイトの run を除く（初期化中・初期化中断）。`stfw status` / `stfw report` の既定対象はこの一覧の末尾とし、レポート一覧と `--resume` の完了済み run の選択にもこの一覧を使う。最初のイベントを書き込んだ run は実行中でも表示する。run_id の明示指定時は従来どおり指定されたジャーナルを読む。
+
+> 初期化中の扱い: `test/acceptance/testdata/script/status_初期化中のrunがある場合_開始済みの最新runを表示すること.txtar`
 
 > 根拠: `internal/domain/run/{event,run,steps,status,runid,nodeid}.go`, `internal/repository/journal.go`, 採番時刻と順序は `internal/domain/run/runid_order_test.go`・`internal/repository/journal_order_test.go`・`internal/usecase/runscenario/runid_order_test.go`, `internal/usecase/status/status.go`, `test/acceptance/testdata/script/{run_全ステップ成功の場合_Successになること,run_途中でexit6になる場合_後続がBlockedになること,run_途中でexit3になる場合_Warnで続行すること,run_Warn後にexit6になる場合_Errorが優先されること,run_dryrunの場合_executeとpostexecuteをスキップすること}.txtar` の `journal_golden.jsonl`
 
@@ -903,7 +907,7 @@ OTel のスパンステータスには Warn 相当がない（Ok / Error / Unset
 ### 7.2 表示仕様
 
 - run 詳細: status / mode / params / start / end / processing time（`HH:MM:SS`。24 時間超は時をそのまま加算）+ ノード表（インデント = 12 + 深さ×24 px）。未実行ステップ（Pending / Blocked）は時刻欄が空
-- run 一覧: ジャーナルを読めない・run 階層イベントの無い run は `Unknown` として表示
+- run 一覧: 初期化中・初期化中断の run は表示しない（§5.5）。それ以外でジャーナルを読めない・run 階層イベントの無い run は `Unknown` として表示
 - 実行中判定: run 階層の `node_end` 未記録なら `Started`（InProgress）
 - ステータスバッジの配色: Success=緑 / **Warn=黄** / Error=赤 / Blocked=橙灰。Warn の一覧性により、差分確認モード（compare `on_mismatch: warn`）ではレポートがそのまま「比較 NG の鳥瞰」ビューになる（SPEC-024-02）
 

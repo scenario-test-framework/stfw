@@ -221,8 +221,8 @@ Arrange → Act → Collect → Assert のシナリオテストを部品の組�
 | `stfw scenario scaffold <spec.yml> [--sync]` | spec からシナリオ骨格を生成 (spec → tree、往復の入口)。既存シナリオは `--sync` で差分同期 (追加/維持/削除) |
 | `stfw validate [scenario...]` | ディレクトリ規約・プラグイン解決の静的検証 |
 | `stfw run [--dry-run] [--from <path>] [--only <path>] <scenario...>` | シナリオの一括自動実行。`--from` は指定ノードから再開、`--only` は指定サブツリーのみピンポイント実行 (path は `{bizdate_dir}[/{process_dir}]`) |
-| `stfw status [run_id]` | 実行結果ツリーの表示 |
-| `stfw report [run_id] [--out dir]` | HTML レポート再生成 |
+| `stfw status [run_id]` | 実行結果ツリーの表示 (既定はジャーナルが空でない最新の run) |
+| `stfw report [run_id] [--out dir]` | HTML レポート再生成 (既定はジャーナルが空でない最新の run) |
 | `stfw inventory list/exists` | ホストグループの参照 |
 | `stfw secret keygen/set/show/migrate` | 資格情報の暗号化管理 (age) |
 | `stfw ssh trust <host\|group>` | SSH サーバキーの known_hosts 登録 |

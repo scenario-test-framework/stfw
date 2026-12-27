@@ -14,7 +14,7 @@ import (
 // 個別の削除失敗は残りの処理を止めず、まとめてエラーとして返す (best-effort)。
 // 削除した run_id のリストを返す。
 func HousekeepRuns(projDir, reportsOutDir string, cutoff time.Time) ([]string, error) {
-	ids, err := ListRunIDs(projDir)
+	ids, err := ListIssuedRunIDs(projDir)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func HousekeepRuns(projDir, reportsOutDir string, cutoff time.Time) ([]string, e
 			continue
 		}
 		// レポート → 実行ジャーナルの順に消す。run ディレクトリを先に消すと、レポート削除の
-		// 失敗時に run が ListRunIDs から見えなくなり、孤児レポートが再回収不能になるため。
+		// 失敗時に run が ListIssuedRunIDs から見えなくなり、孤児レポートが再回収不能になるため。
 		// レポート削除に失敗した run はスキップし、次回のハウスキープで再試行させる。
 		// (レポートは生成に失敗した run では存在しないことがあるため不在は許容する)
 		if err := os.Remove(RunReportPath(reportsOutDir, id)); err != nil && !os.IsNotExist(err) {

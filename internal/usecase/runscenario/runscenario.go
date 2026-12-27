@@ -453,13 +453,13 @@ func (r *runner) runHooks(level run.NodeType, phase string, env map[string]strin
 
 // nextIssueTime は既存の最新 run を見て、新しい run_id の採番時刻を決める (AS-BUILT §5.2)。
 func nextIssueTime(projDir string, now time.Time) (time.Time, error) {
-	ids, err := repository.ListRunIDs(projDir)
+	ids, err := repository.ListIssuedRunIDs(projDir)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("list runs: %w", err)
 	}
 	var latest time.Time
 	if len(ids) > 0 {
-		// ListRunIDs は run_id 形式のものだけを返すため Parse / Time は失敗しない
+		// ListIssuedRunIDs は run_id 形式を検査するが、採番日時が有効とは限らない。
 		if id, err := run.ParseRunID(ids[len(ids)-1]); err == nil {
 			if ts, err := id.Time(); err == nil {
 				latest = ts

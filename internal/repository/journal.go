@@ -104,9 +104,23 @@ func ReadJournal(projDir, runID string) ([]run.Event, error) {
 	return events, nil
 }
 
-// ListRunIDs は実行済みの run_id を古い順で返す。ディレクトリが無い場合は空を返す。
-// 順序は run.CompareRunID (採番時刻 → pid の数値。AS-BUILT §5.5)。
+// ListRunIDs は開始済みの run_id を古い順で返す。実行中の run も含む。
 func ListRunIDs(projDir string) ([]string, error) {
+	ids, err := ListIssuedRunIDs(projDir)
+	if err != nil {
+		return nil, err
+	}
+	// 最初のイベントを書き込む前に中断した run も除く。権限エラー等は
+	// 初期化中とみなさず、従来どおりリプレイ時に扱う。
+	return slices.DeleteFunc(ids, func(id string) bool {
+		info, err := os.Stat(JournalPath(projDir, id))
+		return os.IsNotExist(err) || (err == nil && info.Mode().IsRegular() && info.Size() == 0)
+	}), nil
+}
+
+// ListIssuedRunIDs は採番とハウスキープのため、初期化中も含む全 run_id を返す。
+// 順序は run.CompareRunID (採番時刻 → pid の数値。AS-BUILT §5.5)。
+func ListIssuedRunIDs(projDir string) ([]string, error) {
 	root := filepath.Join(projDir, project.DataDirName, runsDirName)
 	entries, err := os.ReadDir(root)
 	if err != nil {

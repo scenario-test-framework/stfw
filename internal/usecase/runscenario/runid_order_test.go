@@ -14,6 +14,25 @@ import (
 	"github.com/scenario-test-framework/stfw/internal/repository"
 )
 
+func TestNextIssueTime(t *testing.T) {
+	t.Run("nextIssueTime_初期化中のrunがある場合_採番時刻を繰り上げること", func(t *testing.T) {
+		// Arrange
+		projDir := t.TempDir()
+		now := time.Date(2026, 7, 23, 12, 0, 0, 0, time.Local)
+		if err := os.MkdirAll(repository.RunDir(projDir, "_20260723120000_1"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		// Act
+		got, err := nextIssueTime(projDir, now)
+
+		// Assert
+		if err != nil || !got.Equal(now.Add(time.Second)) {
+			t.Errorf("nextIssueTime() = %v, %v, want %v", got, err, now.Add(time.Second))
+		}
+	})
+}
+
 // TestRunIssuesAfterLatest は、同一秒に続けて実行した場合も後の run が最新になることを固定する
 // (AS-BUILT §5.2 採番時刻)。pid は時刻順にならないため、pid の比較だけでは新旧を決められない。
 func TestRunIssuesAfterLatest(t *testing.T) {

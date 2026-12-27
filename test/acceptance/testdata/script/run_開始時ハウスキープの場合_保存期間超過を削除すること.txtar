@@ -42,6 +42,7 @@ stfw:
     retention_days: 30
 -- on/.stfw/runs/_19990101000000_1/journal.jsonl --
 -- on/.stfw/runs/_99990101000000_2/journal.jsonl --
+{"event":"node_start","ts":"9999-01-01T00:00:00Z","node_id":"_99990101000000_2+run","parent_id":"_99990101000000_2","node_type":"run"}
 -- on/.stfw/reports/runs/_19990101000000_1.html --
 <html>old report</html>
 -- on/scenario/demo/metadata.yml --
