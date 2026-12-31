@@ -23,7 +23,7 @@
 
 | キー | 必須 | 置き場所 | 説明 |
 |---|---|---|---|
-| `compare_files_version` | - | プロジェクト共通 `config/plugins/process/compareRegex/config.yml` | 取得する compare-files のリリースタグ (既定 v2.3.0。compare の既定と同じ)。install はプロセス非依存の設定を見るため、プロセスの `config/config.yml` に書いても取得する版は変わらない |
+| `compare_files_version` | - | プロジェクト共通 `config/plugins/process/compareRegex/config.yml` | 取得する compare-files のリリースタグ (既定 v2.3.1。compare の既定と同じ)。install はプロセス非依存の設定を見るため、プロセスの `config/config.yml` に書いても取得する版は変わらない |
 | `on_mismatch` | - | プロジェクト共通、またはプロセスの `config/config.yml` | 比較不一致の扱い。`error` (既定) = ステップ失敗として停止 + Blocked 伝播 / `warn` = Warn として記録して続行 (compare と同じ) |
 
 ## 比較対象設定 (config/compare_target.csv・必須)

@@ -88,7 +88,7 @@ golangci-lint run                # CI と同じ v2 設定（.golangci.yml）
 
 - lint は **golangci-lint v2**（CI は `golangci-lint-action@v9` + `version: v2.12.2`）。
   設定は `.golangci.yml`（v2 フォーマット。`errcheck` の `fmt.Fprint*` 除外など）。
-- go.mod は `go 1.26.0` + `toolchain go1.26.11`（脆弱性修正版の x/crypto・x/net が 1.26 を要求）。
+- go.mod は `go 1.26.0` + `toolchain go1.26.12`（脆弱性修正版の x/crypto・x/net が 1.26 を要求）。
   `toolchain` は配布バイナリ（goreleaser）のビルドに使われるため、Go のパッチ版が出たら追従させる
   （Docker イメージは Dockerfile の `golang:1.27` タグの最新パッチでビルドされる）。
   golangci-lint はビルド Go が go.mod ターゲット未満だと拒否するので、両者のバージョン整合を保つ

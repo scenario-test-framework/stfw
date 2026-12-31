@@ -36,7 +36,7 @@ stfw_inventory:
 | `targets[].log_format` | - | ログの形式。`text` (既定) / `json` (JSON Lines) / `logfmt`。構造化ログはログ内の時刻フィールドで絞り込む |
 | `targets[].timestamp_key` | - | 構造化ログの時刻フィールドのキー (JSON Lines はドット区切りで入れ子をたどれる。例: `log.ts`。logfmt ではドットもキー名の一部)。省略時は `time` / `timestamp` / `ts` / `@timestamp` を順に探す |
 | `targets[].timestamp_format` | - | 構造化ログの時刻の形式。`auto` (既定) / `unix` / `unixms` / `unixus` / `unixns` |
-| `logfilter_version` | - | 取得する logfilter のリリースタグ (既定 v2.1.0)。**プロジェクト共通 `config/plugins/process/collectLog/config.yml` で指定する** (プロセスの `config/config.yml` に書いても使わない。`logfilter_arches` も同じ) |
+| `logfilter_version` | - | 取得する logfilter のリリースタグ (既定 v2.1.2)。**プロジェクト共通 `config/plugins/process/collectLog/config.yml` で指定する** (プロセスの `config/config.yml` に書いても使わない。`logfilter_arches` も同じ) |
 | `logfilter_arches` | - | install 時にダウンロードする `{os}_{arch}` (スペース区切り) |
 
 > ⚠️ `targets` は先頭から連番で読み、**最初の `group` 未設定要素で打ち切る** (以降は黙って無視される)。実質 0 件なら何もせず成功する (no-op) ため設定漏れに注意。

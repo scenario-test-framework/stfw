@@ -24,3 +24,56 @@ vulnerabilities:
     statement: >-
       Bundled k6 v2.4.0 uses golang.org/x/crypto 0.58.0 (unmaintained openpgp package). The fix
       (commit 2f1f834) is in 0.59.0, which k6 main already uses; waiting for the next k6 release.
+  - id: CVE-2026-162186
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 uses the OpenTelemetry OTLP exporters 1.46.0 (fixed in 1.48.0). k6 master already
+      uses 1.48.0; waiting for the next k6 release.
+  - id: CVE-2026-162188
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 uses the OpenTelemetry OTLP exporters 1.46.0 (fixed in 1.48.0). k6 master already
+      uses 1.48.0; waiting for the next k6 release.
+  - id: CVE-2026-162195
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 uses the OpenTelemetry OTLP exporters 1.46.0 (fixed in 1.48.0). k6 master already
+      uses 1.48.0; waiting for the next k6 release.
+  - id: CVE-2026-97044
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 uses golang.org/x/net 0.62.0 (fixed in 0.64.0) and is built with Go 1.26.11
+      (fixed in 1.26.12). k6 master already uses x/net 0.65.0; waiting for the next k6 release.
+  - id: CVE-2026-97047
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 uses golang.org/x/net 0.62.0 (fixed in 0.64.0) and is built with Go 1.26.11
+      (fixed in 1.26.12). k6 master already uses x/net 0.65.0; waiting for the next k6 release.
+  - id: CVE-2026-97048
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 is built with Go 1.26.11 (fixed in 1.26.12); waiting for the next k6 release.
+  - id: CVE-2026-97049
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 is built with Go 1.26.11 (fixed in 1.26.12); waiting for the next k6 release.
+  - id: CVE-2026-97053
+    paths:
+      - "opt/stfw/bundled/k6/*/k6"
+    expired_at: 2027-02-26
+    statement: >-
+      Bundled k6 v2.4.0 is built with Go 1.26.11 (fixed in 1.26.12); waiting for the next k6 release.
