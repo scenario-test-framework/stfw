@@ -1,4 +1,4 @@
-// Package secret は stfw secret (keygen / set / show / migrate) のビジネスフローを制御する。
+// Package secret は stfw secret (keygen / rotate / set / show / migrate) のビジネスフローを制御する。
 package secret
 
 import (
@@ -31,6 +31,57 @@ func Keygen(log *slog.Logger, out io.Writer, projDir string, force bool) error {
 	return nil
 }
 
+// Rotate は新しい鍵を生成し、登録済みの age 形式のシークレットをすべて暗号化し直す。
+// 途中で止まっても復号できなくならない順序で書き込む (AS-BUILT §9.3)。
+// 復号値は register (Masker への登録) を経由させ、ログへの漏洩を防ぐ。
+func Rotate(log *slog.Logger, out io.Writer, projDir string, register func(secret string)) error {
+	if !repository.AgeKeyExists(projDir) {
+		return fmt.Errorf("age encrypt key is not generated (run `stfw secret keygen` first)")
+	}
+	names, err := repository.ListSecretNames(projDir)
+	if err != nil {
+		return fmt.Errorf("rotate: %w", err)
+	}
+
+	// 復号できないものがあれば、何も変えずに終える
+	type entry struct{ name, plain string }
+	var entries []entry
+	for _, name := range names {
+		raw, err := repository.ReadSecretFile(projDir, name)
+		if err != nil {
+			return fmt.Errorf("rotate: %w", err)
+		}
+		if repository.IsLegacySecret(raw) {
+			log.Warn("skip v0.2 format secret (run `stfw secret migrate`)", "file", name)
+			continue
+		}
+		plain, err := repository.LoadSecret(projDir, name)
+		if err != nil {
+			return fmt.Errorf("rotate: nothing was changed: %w", err)
+		}
+		register(plain)
+		entries = append(entries, entry{name, plain})
+	}
+
+	rotation, err := repository.BeginAgeKeyRotation(projDir)
+	if err != nil {
+		return fmt.Errorf("rotate: %w", err)
+	}
+	for _, e := range entries {
+		if err := repository.SaveSecret(projDir, e.name, e.plain); err != nil {
+			return fmt.Errorf("rotate: %s (run `stfw secret rotate` again): %w", e.name, err)
+		}
+		log.Info("secret re-encrypted", "file", e.name)
+	}
+	if err := rotation.Finish(); err != nil {
+		return fmt.Errorf("rotate: the previous key is kept in key.txt (run `stfw secret rotate` again): %w", err)
+	}
+
+	fmt.Fprintln(out, rotation.Recipient)
+	log.Info("encrypt key rotated", "secrets", len(entries), "backup", rotation.BackupPath)
+	return nil
+}
+
 // Set はシークレットを age で暗号化して config/passwd/{host}-{user} へ保存する。
 // 重複登録禁止 (--force 必須) は v0.2 の passwd 互換の条件。
 // シークレット値はログへ出力しない。
@@ -52,6 +103,9 @@ func Set(log *slog.Logger, projDir, host, user, secret string, force bool) error
 		return fmt.Errorf("secret save: %w", err)
 	}
 	log.Info("secret saved", "file", repository.SecretPath(projDir, name))
+	if pq, err := repository.IsPostQuantumAgeKey(projDir); err == nil && !pq {
+		log.Warn("encrypt key is X25519, which is not post-quantum (run `stfw secret rotate` to replace it)")
+	}
 	return nil
 }
 

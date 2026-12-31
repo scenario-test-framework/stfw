@@ -21,8 +21,8 @@ func TestGenerateAgeKeyAndSecretRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GenerateAgeKey: %v", err)
 		}
-		if !strings.HasPrefix(recipient, "age1") {
-			t.Errorf("recipient = %q, want age1... prefix", recipient)
+		if !strings.HasPrefix(recipient, "age1pq1") {
+			t.Errorf("recipient = %q, want age1pq1... prefix", recipient)
 		}
 		if !AgeKeyExists(projDir) {
 			t.Error("AgeKeyExists = false after keygen")
@@ -173,6 +173,122 @@ func TestBackupSecretFile(t *testing.T) {
 		}
 		if _, err := os.Stat(SecretPath(projDir, "host-user") + ".bak"); err != nil {
 			t.Errorf("backup file: %v", err)
+		}
+	})
+}
+
+// rotationProject は鍵と secret 2 件 (host1-user / host2-user) を持つプロジェクトを作る。
+func rotationProject(t *testing.T) string {
+	t.Helper()
+	projDir := t.TempDir()
+	if _, err := GenerateAgeKey(projDir); err != nil {
+		t.Fatalf("GenerateAgeKey: %v", err)
+	}
+	for _, name := range []string{"host1-user", "host2-user"} {
+		if err := SaveSecret(projDir, name, "pw-"+name); err != nil {
+			t.Fatalf("SaveSecret: %v", err)
+		}
+	}
+	return projDir
+}
+
+func countAgeKeys(t *testing.T, projDir string) int {
+	t.Helper()
+	raw, err := os.ReadFile(AgeKeyPath(projDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Count(string(raw), "\nAGE-SECRET-KEY-")
+}
+
+func assertReadable(t *testing.T, projDir string) {
+	t.Helper()
+	for _, name := range []string{"host1-user", "host2-user"} {
+		got, err := LoadSecret(projDir, name)
+		if err != nil || got != "pw-"+name {
+			t.Errorf("LoadSecret(%s) = %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestAgeKeyRotation(t *testing.T) {
+	t.Run("AgeKeyRotation_再暗号化の途中で止まった場合_全secretを復号できること", func(t *testing.T) {
+		// Arrange
+		projDir := rotationProject(t)
+
+		// Act: 1 件だけ暗号化し直して止まる
+		if _, err := BeginAgeKeyRotation(projDir); err != nil {
+			t.Fatalf("BeginAgeKeyRotation: %v", err)
+		}
+		if err := SaveSecret(projDir, "host1-user", "pw-host1-user"); err != nil {
+			t.Fatalf("SaveSecret: %v", err)
+		}
+
+		// Assert
+		assertReadable(t, projDir)
+	})
+
+	t.Run("AgeKeyRotation_未変換のsecretが残る場合_Finishは失敗し両方の鍵を残すこと", func(t *testing.T) {
+		// Arrange
+		projDir := rotationProject(t)
+		rotation, err := BeginAgeKeyRotation(projDir)
+		if err != nil {
+			t.Fatalf("BeginAgeKeyRotation: %v", err)
+		}
+
+		// Act
+		err = rotation.Finish()
+
+		// Assert
+		if err == nil {
+			t.Error("Finish = nil, want error")
+		}
+		if n := countAgeKeys(t, projDir); n != 2 {
+			t.Errorf("keys in key.txt = %d, want 2", n)
+		}
+		assertReadable(t, projDir)
+	})
+
+	t.Run("AgeKeyRotation_全secretを変換した場合_新しい鍵だけになり旧鍵を退避すること", func(t *testing.T) {
+		// Arrange
+		projDir := rotationProject(t)
+		before, err := os.ReadFile(AgeKeyPath(projDir))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Act
+		rotation, err := BeginAgeKeyRotation(projDir)
+		if err != nil {
+			t.Fatalf("BeginAgeKeyRotation: %v", err)
+		}
+		for _, name := range []string{"host1-user", "host2-user"} {
+			if err := SaveSecret(projDir, name, "pw-"+name); err != nil {
+				t.Fatalf("SaveSecret: %v", err)
+			}
+		}
+		err = rotation.Finish()
+
+		// Assert
+		if err != nil {
+			t.Fatalf("Finish: %v", err)
+		}
+		if n := countAgeKeys(t, projDir); n != 1 {
+			t.Errorf("keys in key.txt = %d, want 1", n)
+		}
+		assertReadable(t, projDir)
+		backup, err := os.ReadFile(rotation.BackupPath)
+		if err != nil || string(backup) != string(before) {
+			t.Errorf("backup differs from the previous key (err = %v)", err)
+		}
+		for _, path := range []string{AgeKeyPath(projDir), rotation.BackupPath} {
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if perm := info.Mode().Perm(); perm != 0o600 {
+				t.Errorf("%s perm = %o, want 600", path, perm)
+			}
 		}
 	})
 }

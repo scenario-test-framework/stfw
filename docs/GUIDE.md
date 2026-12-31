@@ -191,7 +191,8 @@ stfw_inventory:
 
 secret は `stfw secret keygen` で鍵を作り、`stfw secret set postgres appuser <pass>` で
 `{host}-{user}` をキーに暗号化保存します。DB プラグインは inventory で得たホストと
-`user` から `secret show` でパスワードを取り出します。
+`user` から `secret show` でパスワードを取り出します。鍵を新しくするときは `stfw secret rotate` を使います
+（登録済みの secret も暗号化し直されます。`keygen --force` では読めなくなります）。
 
 ## 5. エビデンスディレクトリ規約（compare）
 

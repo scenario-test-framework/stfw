@@ -18,7 +18,7 @@ import (
 )
 
 // 暗号化キーの配置 (v0.2 の passwd_spec と同じ config/encrypt/ 配下)。
-// v1.0 では age (X25519) キーペアを key.txt / key.txt.pub として保存する。
+// v1.0 では age キーペアを key.txt / key.txt.pub として保存する。
 const (
 	secretKeyDirName     = "encrypt"
 	ageKeyFileName       = "key.txt"
@@ -57,30 +57,148 @@ func AgeKeyExists(projDir string) bool {
 	return err == nil
 }
 
-// GenerateAgeKey は age (X25519) キーペアを生成して保存し、受信者公開鍵を返す。
+// GenerateAgeKey は age (耐量子の MLKEM768-X25519) キーペアを生成して保存し、受信者公開鍵を返す。
 // 秘密鍵 key.txt は 0600、公開鍵 key.txt.pub は 0644 で保存する。
 func GenerateAgeKey(projDir string) (string, error) {
-	// 鍵の形式 (X25519) は AS-BUILT §9.2 の契約。耐量子鍵への移行は既存プロジェクトの鍵と secret の作り直しを伴う
-	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // SA1019: 既存の鍵形式を維持する
+	key, recipient, err := newAgeKey()
 	if err != nil {
-		return "", fmt.Errorf("generate age identity: %w", err)
-	}
-	recipient := identity.Recipient().String()
-
-	if err := os.MkdirAll(SecretKeyDir(projDir), 0o755); err != nil {
 		return "", err
 	}
-
-	// age-keygen と同じレイアウト (コメント行 + 秘密鍵 1 行)
-	key := fmt.Sprintf("# created: %s\n# public key: %s\n%s\n",
-		time.Now().Format(time.RFC3339), recipient, identity.String())
-	if err := os.WriteFile(AgeKeyPath(projDir), []byte(key), 0o600); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(AgeRecipientPath(projDir), []byte(recipient+"\n"), 0o644); err != nil {
+	if err := saveAgeKey(projDir, key, recipient); err != nil {
 		return "", err
 	}
 	return recipient, nil
+}
+
+// newAgeKey は新しい鍵を生成し、key.txt の内容と受信者公開鍵を返す。
+func newAgeKey() (key, recipient string, err error) {
+	identity, err := age.GenerateHybridIdentity()
+	if err != nil {
+		return "", "", fmt.Errorf("generate age identity: %w", err)
+	}
+	recipient = identity.Recipient().String()
+
+	// age-keygen と同じレイアウト (コメント行 + 秘密鍵 1 行)
+	key = fmt.Sprintf("# created: %s\n# public key: %s\n%s\n",
+		time.Now().Format(time.RFC3339), recipient, identity.String())
+	return key, recipient, nil
+}
+
+// saveAgeKey は秘密鍵 → 公開鍵の順に保存する。
+// 公開鍵を先に替えると、間で止まったときに復号できない secret が作られうるため。
+func saveAgeKey(projDir, key, recipient string) error {
+	if err := os.MkdirAll(SecretKeyDir(projDir), 0o755); err != nil {
+		return err
+	}
+	if err := writeFileAtomic(AgeKeyPath(projDir), []byte(key), 0o600); err != nil {
+		return err
+	}
+	return writeFileAtomic(AgeRecipientPath(projDir), []byte(recipient+"\n"), 0o644)
+}
+
+// AgeKeyRotation は鍵の入れ替え 1 回分の状態。
+type AgeKeyRotation struct {
+	Recipient  string // 新しい受信者公開鍵
+	BackupPath string // 入れ替え前の秘密鍵の退避先
+
+	projDir string
+	key     string // 新しい鍵だけの key.txt の内容
+}
+
+// BeginAgeKeyRotation は新しい鍵を生成し、key.txt を「新しい鍵 + いまの鍵」にする。
+// 再暗号化の途中で止まっても、すべての secret を復号できる状態を保つため。
+func BeginAgeKeyRotation(projDir string) (*AgeKeyRotation, error) {
+	current, err := os.ReadFile(AgeKeyPath(projDir))
+	if err != nil {
+		return nil, err
+	}
+	key, recipient, err := newAgeKey()
+	if err != nil {
+		return nil, err
+	}
+
+	// 同じ秒に再実行しても前の退避を上書きしないよう、名前が空くまで連番を付ける
+	base := fmt.Sprintf("%s.%s", AgeKeyPath(projDir), time.Now().Format("20060102150405"))
+	backup := base + ".bak"
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(backup); os.IsNotExist(err) {
+			break
+		} else if err != nil {
+			return nil, err
+		}
+		backup = fmt.Sprintf("%s-%d.bak", base, n)
+	}
+	if err := writeFileAtomic(backup, current, 0o600); err != nil {
+		return nil, fmt.Errorf("backup age key: %w", err)
+	}
+	if err := saveAgeKey(projDir, key+string(current), recipient); err != nil {
+		return nil, err
+	}
+	return &AgeKeyRotation{Recipient: recipient, BackupPath: backup, projDir: projDir, key: key}, nil
+}
+
+// Finish は、すべての secret が新しい鍵だけで復号できることを確かめてから、key.txt を新しい鍵だけにする。
+// 確かめられなければ key.txt に両方の鍵を残す。
+func (r *AgeKeyRotation) Finish() error {
+	identities, err := age.ParseIdentities(strings.NewReader(r.key))
+	if err != nil {
+		return err
+	}
+	// 入れ替えの間に登録された secret も確かめるため、一覧を取り直す
+	names, err := ListSecretNames(r.projDir)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		raw, err := ReadSecretFile(r.projDir, name)
+		if err != nil {
+			return err
+		}
+		if IsLegacySecret(raw) {
+			continue
+		}
+		if _, err := decryptAge(raw, identities); err != nil {
+			return fmt.Errorf("%s: %w", SecretPath(r.projDir, name), err)
+		}
+	}
+	return writeFileAtomic(AgeKeyPath(r.projDir), []byte(r.key), 0o600)
+}
+
+// IsPostQuantumAgeKey は、いまの受信者公開鍵が耐量子鍵かを判定する。
+func IsPostQuantumAgeKey(projDir string) (bool, error) {
+	recipient, err := loadAgeRecipient(projDir)
+	if err != nil {
+		return false, err
+	}
+	_, ok := recipient.(*age.HybridRecipient)
+	return ok, nil
+}
+
+// writeFileAtomic は同じディレクトリの一時ファイルへ書いてから置き換える。
+// 途中で止まったときに、既存の鍵や secret を壊さないため。
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*.bak") // 残っても ListSecretNames が除外する名前
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }() // 置き換え後は存在しないため失敗してよい
+
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // SecretDir はシークレットファイルディレクトリのパスを返す。
@@ -127,7 +245,7 @@ func SaveSecret(projDir, name, secret string) error {
 	}
 	buf.WriteByte('\n')
 
-	return os.WriteFile(SecretPath(projDir, name), buf.Bytes(), 0o600)
+	return writeFileAtomic(SecretPath(projDir, name), buf.Bytes(), 0o600)
 }
 
 // LoadSecret はシークレットを復号して返す。
@@ -146,13 +264,22 @@ func LoadSecret(projDir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	plain, err := decryptAge(raw, identities)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	return plain, nil
+}
+
+// decryptAge は ASCII armor 形式の age データを復号する。
+func decryptAge(raw []byte, identities []age.Identity) (string, error) {
 	decReader, err := age.Decrypt(armor.NewReader(bytes.NewReader(raw)), identities...)
 	if err != nil {
-		return "", fmt.Errorf("age decrypt: %s: %w", path, err)
+		return "", fmt.Errorf("age decrypt: %w", err)
 	}
 	plain, err := io.ReadAll(decReader)
 	if err != nil {
-		return "", fmt.Errorf("age decrypt: %s: %w", path, err)
+		return "", fmt.Errorf("age decrypt: %w", err)
 	}
 	return string(plain), nil
 }
@@ -261,7 +388,7 @@ func loadAgeRecipient(projDir string) (age.Recipient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encrypt key is not generated (run `stfw secret keygen` first): %w", err)
 	}
-	recipients, err := age.ParseRecipients(bytes.NewReader(raw)) //nolint:staticcheck // SA1019: 既存の X25519 公開鍵を読むため
+	recipients, err := age.ParseRecipients(bytes.NewReader(raw)) //nolint:staticcheck // SA1019: v1.11 以前が作った X25519 公開鍵も使えるようにする
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", AgeRecipientPath(projDir), err)
 	}
