@@ -90,7 +90,10 @@ func TestRotate(t *testing.T) {
 		projDir := newProject(t)
 		done := make(chan error, 1)
 		var once sync.Once
-		interrupt := func(string) {
+		interrupt := func(plain string) {
+			if plain != "pw-h1" {
+				return
+			}
 			once.Do(func() {
 				go func() { done <- Set(discard, projDir, "h1", "u", "updated", true) }()
 				// ロックが無ければ set はこの間に終わり、入れ替えが旧い値で上書きする

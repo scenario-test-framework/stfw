@@ -2,6 +2,7 @@ package repository
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -219,6 +220,34 @@ func TestSaveSecretKeyPairMismatch(t *testing.T) {
 		}
 		if SecretExists(projDir, "host-user") {
 			t.Error("unreadable secret was saved")
+		}
+	})
+}
+
+func TestSaveSecretSymlink(t *testing.T) {
+	t.Run("SaveSecret_シンボリックリンクの場合_リンクを残してリンク先を更新すること", func(t *testing.T) {
+		// Arrange
+		projDir := rotationProject(t)
+		shared := filepath.Join(t.TempDir(), "shared")
+		if err := os.Rename(SecretPath(projDir, "host1-user"), shared); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(shared, SecretPath(projDir, "host1-user")); err != nil {
+			t.Skipf("symlink: %v", err)
+		}
+
+		// Act
+		err := SaveSecret(projDir, "host1-user", "updated")
+
+		// Assert
+		if err != nil {
+			t.Fatalf("SaveSecret: %v", err)
+		}
+		if target, err := os.Readlink(SecretPath(projDir, "host1-user")); err != nil || target != shared {
+			t.Errorf("symlink = %q, %v, want %q", target, err, shared)
+		}
+		if got, err := LoadSecret(projDir, "host1-user"); err != nil || got != "updated" {
+			t.Errorf("LoadSecret = %q, %v", got, err)
 		}
 	})
 }

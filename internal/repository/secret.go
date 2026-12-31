@@ -194,7 +194,15 @@ func IsPostQuantumAgeKey(projDir string) (bool, error) {
 
 // writeFileAtomic は同じディレクトリの一時ファイルへ書いてから置き換える。
 // 途中で止まったときに、既存の鍵や secret を壊さないため。
+// シンボリックリンクはリンク先を置き換える (リンク自体は残す)。
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		target, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return err
+		}
+		path = target
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), secretTempPrefix+"*.bak") // 残っても ListSecretNames が除外する名前
 	if err != nil {
 		return err
@@ -216,7 +224,10 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
 }
 
 // SecretDir はシークレットファイルディレクトリのパスを返す。
@@ -271,7 +282,22 @@ func SaveSecret(projDir, name, secret string) error {
 
 // LoadSecret はシークレットを復号して返す。
 // v0.2 形式 (S/MIME PEM) のファイルは復号できないため migrate を促す。
+//
+// 暗号文と鍵を読む間に鍵が入れ替わると組が合わず復号できないため、失敗したら読み直す。
+// 読み取り専用の環境でも使えるよう、ロックは取らない。
 func LoadSecret(projDir, name string) (string, error) {
+	const attempts = 3
+	var plain string
+	var err error
+	for range attempts {
+		if plain, err = loadSecretOnce(projDir, name); err == nil {
+			return plain, nil
+		}
+	}
+	return "", err
+}
+
+func loadSecretOnce(projDir, name string) (string, error) {
 	path := SecretPath(projDir, name)
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -485,7 +511,7 @@ func checkAgeKeyPair(projDir string, recipient age.Recipient) error {
 			}
 		}
 	}
-	return fmt.Errorf("%s does not match %s (restore the pair, or run `stfw secret keygen --force`)",
+	return fmt.Errorf("%s does not match %s (restore the public key: it is written in the \"# public key:\" line of the private key file)",
 		AgeRecipientPath(projDir), AgeKeyPath(projDir))
 }
 
