@@ -11,10 +11,10 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # 実行イメージのベースは Wolfi (Chainguard のコンテナ専用ディストリビューション。glibc・apk)。
 # Debian より部品が少なく、修正版への追従が早いため、直しようのない脆弱性を抱えにくい (AS-BUILT §10.2)。
 # 無料で取れるのは latest だけなので digest で固定し、Dependabot (docker) が digest を更新する。
-# ビルド時に apk upgrade して、digest が古くてもパッケージは最新にする。
+# ビルド時に版の固定を外して apk upgrade し、digest が古くてもパッケージは最新にする。
 # distroless にしない理由: プロセスプラグイン契約が「任意言語のユーザースクリプト実行」
 # のため、最低限 bash + ssh クライアントが必要
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:580c9ae79c0229cc381475fbfbed0d91fab5d6606e57cd78732f9836de109e90 AS base
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:dc17cfca41dcfd5aad6efab3e3c74708112ceef2f53f08fb09c9e5db8cb55127 AS base
 
 # Google 公式の Chrome (Chrome for Testing の画面なし版 chrome-headless-shell)。invokeWeb (k6 ブラウザモード) 用。
 # Wolfi の chromium パッケージは更新が止まっているため使わない。apk のパッケージではないので Trivy には見えない。
@@ -23,9 +23,9 @@ FROM cgr.dev/chainguard/wolfi-base:latest@sha256:580c9ae79c0229cc381475fbfbed0d9
 # 版を上げる手順: 版と両 arch の sha256 の 3 つを同時に変える (AS-BUILT §10.2)。
 FROM base AS chrome
 ARG TARGETARCH
-ARG CHROME_VERSION=158.0.8127.36
-ARG CHROME_SHA256_AMD64=2d3a23017323c54fd457a678e4351f895c4076d8050e39d5aa6247f93448b73a
-ARG CHROME_SHA256_ARM64=176ee5c55486c22de43128871189061365ea28e881fc96016fd18e7cb59437c8
+ARG CHROME_VERSION=159.0.8154.112
+ARG CHROME_SHA256_AMD64=698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802
+ARG CHROME_SHA256_ARM64=c9133d3f2ab193c266b6b5611e65d30813c8168896e15d00440df4030757bd00
 RUN set -eu; \
     apk add --no-cache curl unzip; \
     case "${TARGETARCH}" in \
@@ -45,7 +45,10 @@ FROM base AS runtime
 # 利用者のスクリプトが GNU 版のオプション (Debian ベースの頃と同じ) を前提にしていても動くようにする
 # - openssh-keygen / openssh-keyscan: stfw ssh trust が使う (Wolfi では openssh-client と別パッケージ)
 # - tzdata: TZ 指定 (例 TZ=Asia/Tokyo) を効かせる。無いと stfw も date も黙って UTC になる
-RUN apk upgrade --no-cache \
+# - 最初の sed: wolfi-base の /etc/apk/world は全パッケージを「名前=版」で固定しており、
+#   そのままの apk upgrade は成功しても何も更新しない。版の指定を外してから更新する
+RUN sed -i 's/[<>=~].*$//' /etc/apk/world \
+ && apk upgrade --no-cache \
  && apk add --no-cache bash curl openssh-client openssh-keygen openssh-keyscan ca-certificates tzdata \
       coreutils findutils grep sed gawk gnutar gzip diffutils \
  && addgroup -g 1000 stfw \

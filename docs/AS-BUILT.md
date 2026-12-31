@@ -16,7 +16,7 @@ stfw は業務日付をまたぐシナリオテストをディレクトリ規約
 
 | 項目 | 内容 |
 |---|---|
-| 実装言語 | Go 1.26（`go.mod`: `go 1.26.0` / `toolchain go1.26.11`） |
+| 実装言語 | Go 1.26（`go.mod`: `go 1.26.0` / `toolchain go1.26.12`） |
 | 配布形態 | 単一バイナリ（実行エンジン内包・常駐サービスなし・外部データストアなし） |
 | 主要依存 | cobra（CLI）, yaml.v3（設定）, filippo.io/age（暗号化）, OpenTelemetry SDK（OTLP）, smallstep/pkcs7（旧形式 secret 復号）, go-internal/testscript（受け入れテスト） |
 | 静的資産 | プロジェクトテンプレート・同梱プラグイン・デフォルト設定・HTML テンプレートを `go:embed` でバイナリに同梱（`assets/assets.go`） |
@@ -873,7 +873,9 @@ run 毎に累積する実行結果（実行ジャーナル + HTML レポート�
 
 プロトコルは OTLP/HTTP（既定 `application/x-protobuf`）。OTel 標準環境変数 `OTEL_EXPORTER_OTLP_PROTOCOL` /
 `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` に `http/json` を指定すると JSON で送信する（otel SDK v1.47.0 以降の SDK 側解決。
-`grpc` を指定しても gRPC にはならず HTTP のまま送信する）。リソース属性は `service.name=stfw`, `service.version={バージョン}`。
+`grpc` を指定しても gRPC にはならず HTTP のまま送信する）。環境変数で送信先を指定した場合、TLS か平文かは
+URL のスキームで決まり、`OTEL_EXPORTER_OTLP_INSECURE` / `OTEL_EXPORTER_OTLP_TRACES_INSECURE` より優先される（otel SDK v1.48.0 以降の
+SDK 側解決。以前は `https://` + `INSECURE=true` が平文、`http://` + `INSECURE=false` が TLS だった。TLS で送るには `https://` を指定する）。リソース属性は `service.name=stfw`, `service.version={バージョン}`。
 
 ### 6.2 スパンマッピング
 
@@ -1069,7 +1071,7 @@ stfw_inventory:
 
 | 項目 | 仕様 |
 |---|---|
-| ベース | ビルド: `golang:1.27` → 実行: `cgr.dev/chainguard/wolfi-base`（Wolfi。Chainguard のコンテナ専用ディストリビューションで glibc・`apk`。v1.7.0 で `debian:bookworm-slim` から変更）。無料で取れるのは `latest` だけのため **digest で固定**し、Dependabot（docker）が digest を更新する。ビルド時に `apk upgrade` するため、digest が古くてもパッケージは最新になる |
+| ベース | ビルド: `golang:1.27` → 実行: `cgr.dev/chainguard/wolfi-base`（Wolfi。Chainguard のコンテナ専用ディストリビューションで glibc・`apk`。v1.7.0 で `debian:bookworm-slim` から変更）。無料で取れるのは `latest` だけのため **digest で固定**し、Dependabot（docker）が digest を更新する。ビルド時に `/etc/apk/world` の版の固定を外してから `apk upgrade` するため、digest が古くてもパッケージは最新になる（wolfi-base は全パッケージを `名前=版` で固定しており、外さないと `apk upgrade` は成功しても何も更新しない） |
 | 再現性（意図した割り切り） | パッケージの版は固定しない（修正版を常に取り込むため）。そのため同じコミットでもビルドした日でパッケージの版が変わり、過去のリリースを同じ中身で作り直すことはできない。各リリースの中身は公開イメージ自体で確かめる（パッケージは `/lib/apk/db/installed`。必要なら `trivy image --format cyclonedx` などで公開イメージから SBOM を作る。SBOM は CI では作らない。Chrome は `/opt/chrome/VERSION`）。部品の欠けは各ビルドのスモークテスト（§10.4）で検出する |
 | ベースの選定理由 | Debian 12 では修正版の無い脆弱性が通常版 456 件・full 版 1843 件残り（大半は Chromium）、取り込みようがなかった。Wolfi は部品が少なく修正版への追従が早い（通常版・full 版とも 0 件。v1.7.0 時点の Trivy 0.76.2 で測定）。Alpine は脆弱性情報が修正済みのものしか載らず未修正分が見えないこと、Google 公式の Chrome が musl では動かないことから採らない。シェルの無い distroless はプラグイン契約（任意言語のスクリプト実行）のため採らない |
 | 追加パッケージ | bash, curl, openssh-client + openssh-keygen + openssh-keyscan（`stfw ssh trust` が `ssh-keygen` / `ssh-keyscan` を使う。Wolfi では別パッケージ）, ca-certificates, tzdata（`TZ` 指定を効かせる。無いと stfw も `date` も黙って UTC になる）（プラグイン契約が任意言語スクリプト実行のため distroless にしない）+ GNU 版の基本コマンド（coreutils, findutils, grep, sed, gawk, gnutar, gzip, diffutils。wolfi-base の既定は BusyBox のため、利用者のスクリプトが Debian の頃と同じ GNU 版のオプションで動くようにする。`/bin/sh` は BusyBox の ash） |
@@ -1089,7 +1091,7 @@ stfw_inventory:
 | MySQL 接続の既定 | `/etc/my.cnf` の `[client]` に `ssl-verify-server-cert=0` と `plugin-dir=/usr/lib/mariadb/plugin`。MariaDB 11.4 以降のクライアントは既定でサーバー証明書を検証し、自己署名の MySQL 8 に繋がらないため、Debian の頃（MariaDB 10.11 クライアント）と同じ「検証しない」に戻す。MySQL 8 以降の認証方式（caching_sha2_password）の部品は mariadb-connector-c の置き場所を指す。**MySQL 8.4 / MariaDB 11.4 / PostgreSQL 15 / Redis 7.4・8 の平文サーバーへの接続を検証済み** |
 | Chrome | Google 公式の Chrome for Testing の画面なし版（`chrome-headless-shell`）を `/opt/chrome` に置く（`/opt/chrome/VERSION` に版）。Wolfi の chromium パッケージは更新が止まっている（149 版。修正版のある脆弱性 1815 件）ため使わない。**apk のパッケージではないため Trivy には見えない**。代わりに版を Dockerfile の `ARG CHROME_VERSION` で固定し、定期チェックが Chrome for Testing の Stable と比べる（§10.4）。配布物に公式のチェックサムが無いため、版を上げるときに両 arch の zip の sha256 を取得して `CHROME_SHA256_AMD64` / `CHROME_SHA256_ARM64` に記録し、ビルド時に照合する。**版を上げるときは 3 つの ARG を同時に変える**。取得と展開は別ステージで行い、取得用の部品（zip など）を full に残さない |
 | k6 / compare-files / logfilter | `/opt/stfw/bundled/{tool}/` に同梱し、ENV `stfw_plugin_bundled_dir=/opt/stfw/bundled` で公開する（プラグインは永続キャッシュが無ければ版一致の同梱版を使うため、`stfw plugin install` / ネットワークなしで実行できる。§4.8）。**取得はビルド時に各プラグインの `bin/install/install` を `stfw_plugin_cache_dir=/opt/stfw/bundled` で実行**して行い（資産名・os_arch 判定を Dockerfile に二重実装しない）、版（と logfilter の arches）は**各プラグインの既定設定 `config.yml` を正**とする（`compare_files_version` / `k6_version` / `logfilter_version` / `logfilter_arches`）。版は `{tool}/VERSION` に記録する。compare-files / k6 はイメージの arch 版 1 種、logfilter は収集先ホスト用に `logfilter_arches` の全 arch。k6 は invokeRest / invokeWeb で共有するため両者の `k6_version` が食い違うとビルド失敗。compare-files も compare / compareRegex で共有し（`compare-files/{os_arch}/` に `compare_files` と `compare_regex` を置き、`VERSION` は 1 つ）、両者の `compare_files_version` が食い違うとビルド失敗。**版を上げるときは config.yml だけを変更すればイメージも追従する** |
-| Chrome 連携 | `K6_BROWSER_EXECUTABLE_PATH=/opt/chrome/chrome-headless-shell` と `K6_BROWSER_ARGS=no-sandbox` を ENV で設定（コンテナ内は seccomp で user namespace を作れず Chrome の sandbox が起動しないため。K6_BROWSER_ARGS はカンマ区切り・`--` なしの k6 形式 — k6 `browser/env/env.go` / `chromium/browser_type.go` で確認）。**k6 v2.4.0 + Chrome for Testing 158 で browser テスト（setContent + locator + check）の動作を linux/arm64・linux/amd64 で検証済み。日本語の描画はスクリーンショットを目視で確認済み**。スモークテスト（`.github/scripts/smoke-image.sh`。§10.4）は Chrome の起動と DOM の操作、fontconfig から日本語フォントが見えることを確かめる（描画そのものは自動では見ない） |
+| Chrome 連携 | `K6_BROWSER_EXECUTABLE_PATH=/opt/chrome/chrome-headless-shell` と `K6_BROWSER_ARGS=no-sandbox` を ENV で設定（コンテナ内は seccomp で user namespace を作れず Chrome の sandbox が起動しないため。K6_BROWSER_ARGS はカンマ区切り・`--` なしの k6 形式 — k6 `browser/env/env.go` / `chromium/browser_type.go` で確認）。**k6 v2.4.0 + Chrome for Testing 159 で browser テスト（setContent + locator + check）の動作を linux/arm64・linux/amd64 で検証済み。日本語の描画はスクリーンショットを目視で確認済み**。スモークテスト（`.github/scripts/smoke-image.sh`。§10.4）は Chrome の起動と DOM の操作、fontconfig から日本語フォントが見えることを確かめる（描画そのものは自動では見ない） |
 | 配布 | タグ: `full` + `{semver}-full`（linux/amd64 + linux/arm64） |
 
 ### 10.3 compose.yaml（HTML レポート配信つき）

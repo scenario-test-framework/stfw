@@ -60,7 +60,8 @@ func AgeKeyExists(projDir string) bool {
 // GenerateAgeKey は age (X25519) キーペアを生成して保存し、受信者公開鍵を返す。
 // 秘密鍵 key.txt は 0600、公開鍵 key.txt.pub は 0644 で保存する。
 func GenerateAgeKey(projDir string) (string, error) {
-	identity, err := age.GenerateX25519Identity()
+	// 鍵の形式 (X25519) は AS-BUILT §9.2 の契約。耐量子鍵への移行は既存プロジェクトの鍵と secret の作り直しを伴う
+	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // SA1019: 既存の鍵形式を維持する
 	if err != nil {
 		return "", fmt.Errorf("generate age identity: %w", err)
 	}
@@ -260,7 +261,7 @@ func loadAgeRecipient(projDir string) (age.Recipient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encrypt key is not generated (run `stfw secret keygen` first): %w", err)
 	}
-	recipients, err := age.ParseRecipients(bytes.NewReader(raw))
+	recipients, err := age.ParseRecipients(bytes.NewReader(raw)) //nolint:staticcheck // SA1019: 既存の X25519 公開鍵を読むため
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", AgeRecipientPath(projDir), err)
 	}
