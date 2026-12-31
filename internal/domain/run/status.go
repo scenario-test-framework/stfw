@@ -15,6 +15,11 @@ const (
 	NodeError   NodeStatus = "Error"
 )
 
+// NodeNotStarted は未開始の run (ジャーナルが未作成または 0 バイト) の表示専用ステータス。
+// 初期化中か、初期化中に強制終了した残骸かをジャーナルから区別できないため、
+// どちらも同じ表示にする (AS-BUILT §5.5)。ジャーナルには現れず、状態遷移にも関与しない。
+const NodeNotStarted NodeStatus = "NotStarted"
+
 // Transition は自状態から to への遷移を検証する。不正遷移は error を返す。
 func (s NodeStatus) Transition(to NodeStatus) error {
 	if s != NodeStarted {

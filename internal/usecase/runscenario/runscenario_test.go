@@ -89,6 +89,39 @@ func TestResolveResumeFrom(t *testing.T) {
 		}
 	})
 
+	t.Run("resolveResumeFrom_latestで最新runが未開始の場合_完了済みrunへ遡ること", func(t *testing.T) {
+		// Arrange
+		// 未開始の run (空のジャーナル) は完了済みではないため引き継ぎ元にしない (AS-BUILT §5.5)
+		projDir, finishedID, unfinishedID := setup(t)
+		if err := os.WriteFile(repository.JournalPath(projDir, unfinishedID), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		// Act
+		got, err := resolveResumeFrom(projDir, "latest")
+
+		// Assert
+		if err != nil || got != finishedID {
+			t.Errorf("resolveResumeFrom() = %q, %v, want %q", got, err, finishedID)
+		}
+	})
+
+	t.Run("resolveResumeFrom_未開始runを明示指定した場合_エラーであること", func(t *testing.T) {
+		// Arrange
+		projDir, _, unfinishedID := setup(t)
+		if err := os.Remove(repository.JournalPath(projDir, unfinishedID)); err != nil {
+			t.Fatal(err)
+		}
+
+		// Act
+		_, err := resolveResumeFrom(projDir, unfinishedID)
+
+		// Assert
+		if err == nil {
+			t.Error("未開始 run の明示指定はエラーであるべき")
+		}
+	})
+
 	t.Run("resolveResumeFrom_実行中runを明示指定した場合_エラーであること", func(t *testing.T) {
 		// Arrange
 		projDir, _, unfinishedID := setup(t)

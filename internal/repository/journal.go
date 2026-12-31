@@ -137,6 +137,19 @@ func ListRunIDs(projDir string) ([]string, error) {
 	return ids, nil
 }
 
+// IsUnstartedRun は run が未開始 (run ディレクトリがあり、ジャーナルが未作成または
+// 0 バイト。AS-BUILT §5.5) かを返す。初期化中の run と、最初のイベントを書き込む前に
+// 強制終了した run が該当する。権限エラー等は未開始とみなさず、リプレイ時に扱う。
+// ジャーナルはリンクをたどらずに見る (参照切れのシンボリックリンクを「未作成」と
+// 取り違えない。リンクの読み込みはリプレイ側に任せる)。
+func IsUnstartedRun(projDir, runID string) bool {
+	if dir, err := os.Stat(runDir(projDir, runID)); err != nil || !dir.IsDir() {
+		return false
+	}
+	info, err := os.Lstat(JournalPath(projDir, runID))
+	return os.IsNotExist(err) || (err == nil && info.Mode().IsRegular() && info.Size() == 0)
+}
+
 // LatestRunID は最新 (ListRunIDs の末尾 = 採番時刻が最も新しい) の run_id を返す。
 func LatestRunID(projDir string) (string, error) {
 	ids, err := ListRunIDs(projDir)

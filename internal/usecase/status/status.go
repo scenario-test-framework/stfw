@@ -30,6 +30,14 @@ func Show(out io.Writer, projDir, runID string, color bool) error {
 		return err
 	}
 
+	// 未開始の run は、初期化中か初期化中に強制終了した残骸かをジャーナルから区別できない
+	// ため、どちらも NotStarted と表示する。過去の run へは切り替えない (AS-BUILT §5.5)
+	if repository.IsUnstartedRun(projDir, runID) {
+		fmt.Fprintf(out, "run_id: %s\n", runID)
+		fmt.Fprintf(out, "run [%s]\n", colorize(string(run.NodeNotStarted), color))
+		return nil
+	}
+
 	events, err := repository.ReadJournal(projDir, runID)
 	if err != nil {
 		return err
@@ -63,7 +71,7 @@ func colorize(status string, color bool) string {
 		code = "33" // yellow
 	case string(run.NodeError):
 		code = "31" // red
-	case string(run.StepBlocked):
+	case string(run.StepBlocked), string(run.NodeNotStarted):
 		code = "90" // gray
 	default:
 		return status

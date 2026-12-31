@@ -82,6 +82,8 @@ type runSummaryView struct {
 	EndTime        string
 	ProcessingTime string
 	InProgress     bool
+	// NoReport は詳細ページが無い run (未開始の run。一覧からリンクしない)。
+	NoReport bool
 }
 
 // WriteRunReport はジャーナルから run 詳細ページを生成する。
@@ -170,8 +172,12 @@ func buildRunReportView(runID string, events []run.Event, r *run.Run) runReportV
 }
 
 // buildRunSummaryView は run 一覧の 1 行を組み立てる。
-// ジャーナルを読めない・run 階層イベントが見つからない場合は Unknown を返す。
+// 未開始の run は NotStarted (AS-BUILT §5.5)、それ以外でジャーナルを読めない・
+// run 階層イベントが見つからない場合は Unknown を返す。
 func buildRunSummaryView(projDir, runID string) runSummaryView {
+	if IsUnstartedRun(projDir, runID) {
+		return runSummaryView{RunID: runID, Status: string(run.NodeNotStarted), NoReport: true}
+	}
 	summary := runSummaryView{RunID: runID, Status: "Unknown"}
 	events, err := ReadJournal(projDir, runID)
 	if err != nil {

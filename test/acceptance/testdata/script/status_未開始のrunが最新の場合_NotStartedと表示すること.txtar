@@ -1,0 +1,50 @@
+# STEP: 未開始の run の表示 (AS-BUILT §5.5)
+# ジャーナルが未作成または 0 バイトの run は、初期化中か、初期化中に強制終了した残骸。
+# 最新 run の対象から外さず (過去の run を今回の結果と誤認させない)、NotStarted と表示する。
+
+# 最新の run が未開始 (空のジャーナル): 過去の run ではなく、その run を NotStarted と表示する
+exec stfw status
+cmp stdout latest_unstarted.txt
+# 明示指定でも同じ。ジャーナル未作成の run も未開始
+exec stfw status _20200102000000_2
+stdout 'run \[NotStarted\]'
+# 開始済みの run の明示指定は従来どおり
+exec stfw status _20200101000000_1
+stdout 'run \[Started\]'
+
+# 未開始の run はレポートにできない。過去の run のレポートを代わりに作らない
+! exec stfw report
+stderr 'run _20200103000000_3 is not started'
+! exists .stfw/reports
+! exec stfw report _20200102000000_2
+stderr 'run _20200102000000_2 is not started'
+
+# レポート一覧には NotStarted の行として出る (詳細ページは無いのでリンクにしない)
+exec stfw report _20200101000000_1
+grep '<a href="runs/_20200101000000_1.html">' .stfw/reports/index.html
+grep -count=2 '>NotStarted</span>' .stfw/reports/index.html
+grep '_20200103000000_3' .stfw/reports/index.html
+! grep 'href="runs/_2020010[23]' .stfw/reports/index.html
+! grep '>Unknown</span>' .stfw/reports/index.html
+
+# 同名のディレクトリは空のジャーナルではない。読み込みの失敗を未開始として隠さない
+mkdir .stfw/runs/_20200104000000_4/journal.jsonl
+! exec stfw status
+stderr 'journal.jsonl'
+exec stfw report _20200101000000_1
+grep '>Unknown</span>' .stfw/reports/index.html
+
+# 存在しない run_id の明示指定は未開始ではなくエラー
+! exec stfw status _20200105000000_5
+stderr '_20200105000000_5'
+
+-- stfw.yml --
+stfw:
+  project_version: 0.1.0
+-- .stfw/runs/_20200101000000_1/journal.jsonl --
+{"event":"node_start","ts":"2020-01-01T00:00:00Z","node_id":"_20200101000000_1+run","parent_id":"_20200101000000_1","node_type":"run"}
+-- .stfw/runs/_20200102000000_2/workspace/.keep --
+-- .stfw/runs/_20200103000000_3/journal.jsonl --
+-- latest_unstarted.txt --
+run_id: _20200103000000_3
+run [NotStarted]

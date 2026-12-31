@@ -27,6 +27,7 @@ thead th { border-top: none; background: #f6f8fa; color: #57606a; font-weight: 6
 .st-Error { background: #ffebe9; color: #a40e26; }
 .st-Started { background: #ddf4ff; color: #0550ae; }
 .st-Unknown { background: #eaeef2; color: #57606a; }
+.st-NotStarted { background: #eaeef2; color: #57606a; }
 </style>
 </head>
 <body>
@@ -41,7 +42,7 @@ thead th { border-top: none; background: #f6f8fa; color: #57606a; font-weight: 6
   <tbody>
     {{- range .Runs}}
     <tr>
-      <td class="name"><a href="runs/{{.RunID}}.html">{{.RunID}}</a></td>
+      <td class="name">{{if .NoReport}}{{.RunID}}{{else}}<a href="runs/{{.RunID}}.html">{{.RunID}}</a>{{end}}</td>
       <td><span class="status st-{{.Status}}">{{.Status}}</span></td>
       <td>{{.Mode}}</td>
       <td>{{.Params}}</td>
