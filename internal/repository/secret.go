@@ -30,7 +30,8 @@ const (
 
 	secretDirName = "passwd"
 
-	secretTempPrefix = ".tmp-"
+	// 一時ファイルの接頭辞。secret の名前 ({host}-{user}) は必ず "-" を含むため、"-" を含めなければ衝突しない
+	secretTempPrefix = ".stfwtmp"
 
 	// legacyPKCS7Header は v0.2 の openssl smime -outform PEM 出力の先頭行。
 	legacyPKCS7Header = "-----BEGIN PKCS7-----"
@@ -153,7 +154,7 @@ func BeginAgeKeyRotation(projDir string) (*AgeKeyRotation, error) {
 		return nil, fmt.Errorf("backup age key: %w", err)
 	}
 	if err := saveAgeKey(projDir, key+string(current), recipient); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the previous private key is also in %s: %w", backup, err)
 	}
 	return &AgeKeyRotation{Recipient: recipient, BackupPath: backup, projDir: projDir, key: key}, nil
 }
@@ -337,7 +338,7 @@ func ListRotatableSecretNames(projDir string) ([]string, error) {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() || strings.HasPrefix(e.Name(), secretTempPrefix) {
+		if e.IsDir() || isSecretTempFile(e.Name()) {
 			continue
 		}
 		raw, err := ReadSecretFile(projDir, e.Name())
@@ -345,12 +346,17 @@ func ListRotatableSecretNames(projDir string) ([]string, error) {
 			return nil, err
 		}
 		// .bak でないものは、壊れていても対象に含めて復号エラーで気付けるようにする
-		if IsLegacySecret(raw) || (strings.HasSuffix(e.Name(), ".bak") && !bytes.HasPrefix(raw, []byte(armor.Header))) {
+		if IsLegacySecret(raw) || (strings.HasSuffix(e.Name(), ".bak") && !bytes.HasPrefix(bytes.TrimSpace(raw), []byte(armor.Header))) {
 			continue
 		}
 		names = append(names, e.Name())
 	}
 	return names, nil
+}
+
+// isSecretTempFile は writeFileAtomic の一時ファイル (中断時の残り) かを判定する。
+func isSecretTempFile(name string) bool {
+	return strings.HasPrefix(name, secretTempPrefix) && !strings.Contains(name, "-")
 }
 
 // IsLegacySecret は v0.2 形式 (openssl smime の PKCS7 PEM) かを判定する。
@@ -444,6 +450,15 @@ func loadAgeRecipient(projDir string) (age.Recipient, error) {
 		return nil, fmt.Errorf("%s: no recipients", AgeRecipientPath(projDir))
 	}
 	return recipients[0], nil
+}
+
+// ValidateAgeKeyPair は、保存されている公開鍵と秘密鍵の組を確かめる。
+func ValidateAgeKeyPair(projDir string) error {
+	recipient, err := loadAgeRecipient(projDir)
+	if err != nil {
+		return err
+	}
+	return checkAgeKeyPair(projDir, recipient)
 }
 
 // checkAgeKeyPair は、公開鍵に対応する秘密鍵が key.txt にあるかを確かめる。

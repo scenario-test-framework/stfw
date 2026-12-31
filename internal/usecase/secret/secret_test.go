@@ -15,14 +15,14 @@ import (
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-// newProject は鍵と secret (h1-u / h2-u / h3-u.bak) を持つプロジェクトを作る。
+// newProject は鍵と secret (h1-u / h2-u / h3-u.bak / .tmp-u) を持つプロジェクトを作る。
 func newProject(t *testing.T) string {
 	t.Helper()
 	projDir := t.TempDir()
 	if err := Keygen(discard, io.Discard, projDir, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range [][2]string{{"h1", "u"}, {"h2", "u"}, {"h3", "u.bak"}} {
+	for _, e := range [][2]string{{"h1", "u"}, {"h2", "u"}, {"h3", "u.bak"}, {".tmp", "u"}} {
 		if err := Set(discard, projDir, e[0], e[1], "pw-"+e[0], false); err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +32,7 @@ func newProject(t *testing.T) string {
 
 func assertRotated(t *testing.T, projDir string) {
 	t.Helper()
-	for name, want := range map[string]string{"h1-u": "pw-h1", "h2-u": "pw-h2", "h3-u.bak": "pw-h3"} {
+	for name, want := range map[string]string{"h1-u": "pw-h1", "h2-u": "pw-h2", "h3-u.bak": "pw-h3", ".tmp-u": "pw-.tmp"} {
 		if got, err := repository.LoadSecret(projDir, name); err != nil || got != want {
 			t.Errorf("LoadSecret(%s) = %q, %v, want %q", name, got, err, want)
 		}
@@ -60,7 +60,7 @@ func TestRotate(t *testing.T) {
 			t.Fatalf("Rotate: %v", err)
 		}
 		assertRotated(t, projDir)
-		if want := []string{"pw-h1", "pw-h2", "pw-h3"}; !slices.Equal(registered, want) {
+		if want := []string{"pw-.tmp", "pw-h1", "pw-h2", "pw-h3"}; !slices.Equal(registered, want) {
 			t.Errorf("registered = %v, want %v", registered, want)
 		}
 	})
@@ -99,15 +99,46 @@ func TestRotate(t *testing.T) {
 		}
 
 		// Act
-		rotateErr := Rotate(discard, io.Discard, projDir, interrupt)
+		if err := Rotate(discard, io.Discard, projDir, interrupt); err != nil {
+			t.Fatalf("Rotate: %v", err)
+		}
 		setErr := <-done
 
 		// Assert
-		if rotateErr != nil || setErr != nil {
-			t.Fatalf("Rotate = %v, Set = %v", rotateErr, setErr)
+		if setErr != nil {
+			t.Fatalf("Set: %v", setErr)
 		}
 		if got, err := repository.LoadSecret(projDir, "h1-u"); err != nil || got != "updated" {
 			t.Errorf("LoadSecret = %q, %v, want updated", got, err)
+		}
+	})
+}
+
+func TestMigrateKeyPairMismatch(t *testing.T) {
+	t.Run("Migrate_公開鍵と秘密鍵が食い違う場合_移行元を退避せずエラーになること", func(t *testing.T) {
+		// Arrange
+		projDir := newProject(t)
+		pub, err := os.ReadFile(repository.AgeRecipientPath(newProject(t)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(repository.AgeRecipientPath(projDir), pub, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		legacy := "-----BEGIN PKCS7-----\nMIIB\n-----END PKCS7-----\n"
+		if err := os.WriteFile(repository.SecretPath(projDir, "old-u"), []byte(legacy), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		// Act
+		err = Migrate(discard, io.Discard, projDir, func(string) {})
+
+		// Assert
+		if err == nil || !strings.Contains(err.Error(), "does not match") {
+			t.Errorf("Migrate = %v, want mismatch error", err)
+		}
+		if raw, err := repository.ReadSecretFile(projDir, "old-u"); err != nil || string(raw) != legacy {
+			t.Errorf("legacy secret changed: %v", err)
 		}
 	})
 }

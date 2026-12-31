@@ -84,6 +84,9 @@ func Rotate(log *slog.Logger, out io.Writer, projDir string, register func(secre
 	if err != nil {
 		return fmt.Errorf("rotate: %w", err)
 	}
+	// 以降で失敗しても退避した鍵は残るため、先に知らせる
+	log.Warn("the previous private key was backed up: do not commit it, and delete it when it is no longer needed",
+		"backup", rotation.BackupPath)
 	for _, e := range entries {
 		if err := repository.SaveSecret(projDir, e.name, e.plain); err != nil {
 			return fmt.Errorf("rotate: %s (run `stfw secret rotate` again): %w", e.name, err)
@@ -95,8 +98,7 @@ func Rotate(log *slog.Logger, out io.Writer, projDir string, register func(secre
 	}
 
 	fmt.Fprintln(out, rotation.Recipient)
-	log.Info("encrypt key rotated", "secrets", len(entries), "backup", rotation.BackupPath)
-	log.Warn("the backup is a private key: do not commit it, and delete it when it is no longer needed")
+	log.Info("encrypt key rotated", "secrets", len(entries))
 	return nil
 }
 
@@ -190,6 +192,11 @@ func Migrate(log *slog.Logger, out io.Writer, projDir string, register func(secr
 
 	if !repository.AgeKeyExists(projDir) {
 		return fmt.Errorf("age encrypt key is not generated (run `stfw secret keygen` first)")
+	}
+
+	// 退避した後で保存に失敗しないよう、鍵の組を先に確かめる
+	if err := repository.ValidateAgeKeyPair(projDir); err != nil {
+		return fmt.Errorf("migrate: %w", err)
 	}
 
 	names, err := repository.ListSecretNames(projDir)

@@ -999,7 +999,7 @@ v0.2 の `stfw.webhooks.*` は警告なしで読み飛ばされる（env とし�
 | secret ファイル | `config/passwd/{host}-{user}`（0600）。`host` / `user` 中の `:` は `_` へ置換。空・パス区切り・`.` `..` は拒否 |
 | 書き込み | 一時ファイルへ書いてから置き換える（途中で止まっても元のファイルが壊れない） |
 | 同時実行 | keygen / rotate / set / migrate は `.stfw/secret.lock` の排他ロックで 1 つずつ行う（後のものは待つ。強制終了してもロックは残らない） |
-| 鍵の組の確認 | `secret set` は、`key.txt.pub` に対応する秘密鍵が `key.txt` に無ければ保存せずエラー（exit 6）。`key.txt` が無い環境では確かめない |
+| 鍵の組の確認 | `secret set` は、`key.txt.pub` に対応する秘密鍵が `key.txt` に無ければ保存せずエラー（exit 6）。`secret migrate` も変換を始める前に確かめる。`key.txt` が無い環境では確かめない |
 | 再生成・上書き抑止 | keygen は既存 `key.txt` があれば `--force` 必須。set は既存エントリがあれば `--force` 必須（v0.2 互換） |
 | 空パスワード | 拒否（`password must not be empty`） |
 
@@ -1027,6 +1027,7 @@ X25519 の鍵から耐量子鍵への移行と、鍵の定期的な入れ替え�
 
 - 退避した `.bak` は秘密鍵なので git に入れない。`stfw init` の `.gitignore` は `config/encrypt/*.bak` を除外する。**v1.11 以前に作ったプロジェクトは `.gitignore` へ手で足す**
 - Windows の 0600 は効かず、置き換えた鍵と `.bak` のアクセス権は `config/encrypt/` から継承する。利用者を絞るときはフォルダに設定する
+- ロックは v1.11 以前の stfw には効かない。**同じプロジェクトで旧版の `secret set` などを同時に実行しない**（更新が失われうる）
 - 途中で止まったら、もう一度 `stfw secret rotate` を実行する（`key.txt` に両方の鍵があるため続きから復号できる）
 - 鍵を複数の環境で共有しているときは、新しい `key.txt`・`key.txt.pub` と `config/passwd/` を一緒に配る
 - 新しい鍵の secret は v1.0.0 以降の stfw で読める（age v1.3 以降を含むため）
