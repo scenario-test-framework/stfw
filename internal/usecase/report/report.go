@@ -27,6 +27,11 @@ func Generate(out io.Writer, projDir, runID, outDir string) error {
 	if _, err := run.ParseRunID(runID); err != nil {
 		return err
 	}
+	// 未開始の run にはレポートにする内容が無い。過去の run のレポートを代わりに
+	// 作ることもしない (今回の結果と誤認させない。AS-BUILT §5.5)
+	if repository.IsUnstartedRun(projDir, runID) {
+		return fmt.Errorf("run %s is not started", runID)
+	}
 
 	if err := repository.WriteRunReport(projDir, outDir, runID); err != nil {
 		return err
