@@ -30,6 +30,8 @@ const (
 
 	secretDirName = "passwd"
 
+	secretTempPrefix = ".tmp-"
+
 	// legacyPKCS7Header は v0.2 の openssl smime -outform PEM 出力の先頭行。
 	legacyPKCS7Header = "-----BEGIN PKCS7-----"
 )
@@ -55,6 +57,25 @@ func AgeRecipientPath(projDir string) string {
 func AgeKeyExists(projDir string) bool {
 	_, err := os.Stat(AgeKeyPath(projDir))
 	return err == nil
+}
+
+// LockSecrets は鍵と secret の更新をプロセス間で直列化する。返した関数で解放する。
+// 鍵の入れ替え中に登録・更新された secret が失われるのを防ぐ。
+// OS のファイルロックのため、プロセスが強制終了しても残らない。
+func LockSecrets(projDir string) (func(), error) {
+	dir := filepath.Join(projDir, ".stfw") // git 管理対象外の作業領域
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "secret.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("secret lock: %w", err)
+	}
+	if err := lockFile(f); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("secret lock: %w", err)
+	}
+	return func() { _ = f.Close() }, nil // 閉じるとロックも外れる
 }
 
 // GenerateAgeKey は age (耐量子の MLKEM768-X25519) キーペアを生成して保存し、受信者公開鍵を返す。
@@ -85,7 +106,7 @@ func newAgeKey() (key, recipient string, err error) {
 }
 
 // saveAgeKey は秘密鍵 → 公開鍵の順に保存する。
-// 公開鍵を先に替えると、間で止まったときに復号できない secret が作られうるため。
+// 間で止まって組が食い違ったら、SaveSecret が登録を拒否する (checkAgeKeyPair)。
 func saveAgeKey(projDir, key, recipient string) error {
 	if err := os.MkdirAll(SecretKeyDir(projDir), 0o755); err != nil {
 		return err
@@ -144,8 +165,7 @@ func (r *AgeKeyRotation) Finish() error {
 	if err != nil {
 		return err
 	}
-	// 入れ替えの間に登録された secret も確かめるため、一覧を取り直す
-	names, err := ListSecretNames(r.projDir)
+	names, err := ListRotatableSecretNames(r.projDir)
 	if err != nil {
 		return err
 	}
@@ -153,9 +173,6 @@ func (r *AgeKeyRotation) Finish() error {
 		raw, err := ReadSecretFile(r.projDir, name)
 		if err != nil {
 			return err
-		}
-		if IsLegacySecret(raw) {
-			continue
 		}
 		if _, err := decryptAge(raw, identities); err != nil {
 			return fmt.Errorf("%s: %w", SecretPath(r.projDir, name), err)
@@ -177,7 +194,7 @@ func IsPostQuantumAgeKey(projDir string) (bool, error) {
 // writeFileAtomic は同じディレクトリの一時ファイルへ書いてから置き換える。
 // 途中で止まったときに、既存の鍵や secret を壊さないため。
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*.bak") // 残っても ListSecretNames が除外する名前
+	tmp, err := os.CreateTemp(filepath.Dir(path), secretTempPrefix+"*.bak") // 残っても ListSecretNames が除外する名前
 	if err != nil {
 		return err
 	}
@@ -224,6 +241,9 @@ func SaveSecret(projDir, name, secret string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkAgeKeyPair(projDir, recipient); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(SecretDir(projDir), 0o755); err != nil {
 		return err
 	}
@@ -266,7 +286,7 @@ func LoadSecret(projDir, name string) (string, error) {
 	}
 	plain, err := decryptAge(raw, identities)
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", path, err)
+		return "", fmt.Errorf("age decrypt: %s: %w", path, err)
 	}
 	return plain, nil
 }
@@ -275,11 +295,11 @@ func LoadSecret(projDir, name string) (string, error) {
 func decryptAge(raw []byte, identities []age.Identity) (string, error) {
 	decReader, err := age.Decrypt(armor.NewReader(bytes.NewReader(raw)), identities...)
 	if err != nil {
-		return "", fmt.Errorf("age decrypt: %w", err)
+		return "", err
 	}
 	plain, err := io.ReadAll(decReader)
 	if err != nil {
-		return "", fmt.Errorf("age decrypt: %w", err)
+		return "", err
 	}
 	return string(plain), nil
 }
@@ -302,6 +322,34 @@ func ListSecretNames(projDir string) ([]string, error) {
 		names = append(names, e.Name())
 	}
 	sort.Strings(names)
+	return names, nil
+}
+
+// ListRotatableSecretNames は鍵の入れ替えの対象 (age 形式の secret) の一覧を昇順で返す。
+// 名前が .bak で終わるユーザーの secret も含める。migrate が退避した .bak は v0.2 形式のため含まれない。
+func ListRotatableSecretNames(projDir string) ([]string, error) {
+	entries, err := os.ReadDir(SecretDir(projDir)) // 名前の昇順で返る
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), secretTempPrefix) {
+			continue
+		}
+		raw, err := ReadSecretFile(projDir, e.Name())
+		if err != nil {
+			return nil, err
+		}
+		// .bak でないものは、壊れていても対象に含めて復号エラーで気付けるようにする
+		if IsLegacySecret(raw) || (strings.HasSuffix(e.Name(), ".bak") && !bytes.HasPrefix(raw, []byte(armor.Header))) {
+			continue
+		}
+		names = append(names, e.Name())
+	}
 	return names, nil
 }
 
@@ -396,6 +444,34 @@ func loadAgeRecipient(projDir string) (age.Recipient, error) {
 		return nil, fmt.Errorf("%s: no recipients", AgeRecipientPath(projDir))
 	}
 	return recipients[0], nil
+}
+
+// checkAgeKeyPair は、公開鍵に対応する秘密鍵が key.txt にあるかを確かめる。
+// 鍵の生成が途中で止まるなどして食い違ったまま、復号できない secret を保存しないため。
+// 秘密鍵を置かず公開鍵だけで登録する環境では確かめられないため、そのまま通す。
+func checkAgeKeyPair(projDir string, recipient age.Recipient) error {
+	if !AgeKeyExists(projDir) {
+		return nil
+	}
+	identities, err := loadAgeIdentities(projDir)
+	if err != nil {
+		return err
+	}
+	want := fmt.Sprint(recipient)
+	for _, identity := range identities {
+		switch i := identity.(type) {
+		case *age.HybridIdentity:
+			if i.Recipient().String() == want {
+				return nil
+			}
+		case *age.X25519Identity:
+			if i.Recipient().String() == want {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("%s does not match %s (restore the pair, or run `stfw secret keygen --force`)",
+		AgeRecipientPath(projDir), AgeKeyPath(projDir))
 }
 
 // loadAgeIdentities は key.txt から秘密鍵を読み込む。

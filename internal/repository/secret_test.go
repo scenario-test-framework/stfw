@@ -192,6 +192,37 @@ func rotationProject(t *testing.T) string {
 	return projDir
 }
 
+func TestSaveSecretKeyPairMismatch(t *testing.T) {
+	t.Run("SaveSecret_公開鍵と秘密鍵が食い違う場合_保存せずエラーになること", func(t *testing.T) {
+		// Arrange: keygen --force が秘密鍵だけを替えて止まった状態
+		projDir := t.TempDir()
+		if _, err := GenerateAgeKey(projDir); err != nil {
+			t.Fatal(err)
+		}
+		oldPub, err := os.ReadFile(AgeRecipientPath(projDir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := GenerateAgeKey(projDir); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(AgeRecipientPath(projDir), oldPub, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		// Act
+		err = SaveSecret(projDir, "host-user", "pw")
+
+		// Assert
+		if err == nil || !strings.Contains(err.Error(), "does not match") {
+			t.Errorf("SaveSecret = %v, want mismatch error", err)
+		}
+		if SecretExists(projDir, "host-user") {
+			t.Error("unreadable secret was saved")
+		}
+	})
+}
+
 func countAgeKeys(t *testing.T, projDir string) int {
 	t.Helper()
 	raw, err := os.ReadFile(AgeKeyPath(projDir))
