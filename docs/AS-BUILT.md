@@ -67,7 +67,7 @@ BC 間の共有は ID とジャーナルイベントのみである。notify・H
 
 | 項目 | 仕様 |
 |---|---|
-| バージョン | `stfw --version`。ビルド時に `-ldflags -X ...cli.Version=` で注入（未注入時 `1.10.0-dev`） |
+| バージョン | `stfw --version`。ビルド時に `-ldflags -X ...cli.Version=` で注入（未注入時 `1.11.0-dev`） |
 | グローバルフラグ | `-l, --log-level <error\|warn\|info\|debug\|trace>`（未指定時は stfw.yml の `stfw.loglevel`、不明値は info） |
 | ログ出力 | slog TextHandler を **stderr** へ出力（stdout はコマンド出力専用）。マスキング Writer（§9.4）を必ず経由する |
 | プロジェクトディレクトリ解決 | ① 環境変数 `STFW_PROJ_DIR` → ② カレントから上位への `stfw.yml` 探索 → ③ カレントディレクトリ（未初期化とみなす） |
@@ -376,7 +376,7 @@ inventory は後方互換で**文字列ホスト**と**構造化エントリ（`
 
 **collectLog**（`assets/plugins/process/collectLog`、requires: `ssh` / `scp` / `sshpass`）
 
-- config: `targets[]`（collectFile と同じ）+ `logfilter_version` / `logfilter_arches`（provisioning 対象の `{os}_{arch}` をスペース区切り）。既定の `logfilter_version` は `v2.1.0`。
+- config: `targets[]`（collectFile と同じ）+ `logfilter_version` / `logfilter_arches`（provisioning 対象の `{os}_{arch}` をスペース区切り）。既定の `logfilter_version` は `v2.1.2`。
 - **構造化ログ（v1.9.0〜）**: `targets[]` の各エントリに次のキーを書くと、そのエントリの `paths` を JSON Lines / logfmt として読み、ログ内の時刻フィールドで絞り込む（logfilter v2.1.0 の機能。書かなければ従来どおりテキスト形式）。
 
   | キー | 値 | logfilter に渡すオプション |
@@ -490,7 +490,7 @@ Assert フェーズの組込みプラグイン。期待値（`expect/`）と収�
 **プロビジョニング（`assets/plugins/process/compare`）**
 
 - compare-files はローカルで `expect`/`actual` を比較するため、`install` は**実行ホストの os_arch 版 1 種のみ**を取得する（収集系プラグインのような arch 送り分けはしない）。os_arch は `uname -s`/`uname -m` から解決する。
-- リリース資産名は `compare-files_{version無しv}_{os}_{arch}.tar.gz`（GitHub Releases）。既定バージョンは `v2.3.0`、ダウンロード元は `stfw_compare_files_download_base` で差し替え可能。バイナリは永続キャッシュ `${stfw_plugin_cache_dir}/compare-files/{os_arch}/compare_files` に配置する。`is_installed` が同キャッシュの存在で実行前ゲートする。
+- リリース資産名は `compare-files_{version無しv}_{os}_{arch}.tar.gz`（GitHub Releases）。既定バージョンは `v2.3.1`、ダウンロード元は `stfw_compare_files_download_base` で差し替え可能。バイナリは永続キャッシュ `${stfw_plugin_cache_dir}/compare-files/{os_arch}/compare_files` に配置する。`is_installed` が同キャッシュの存在で実行前ゲートする。
 - プロビジョニングモデルは collectLog（logfilter §4.8）と同一の「初回 install 優先」。キャッシュ済みなら再ダウンロードしない。**`compare_files_version` を変更したときは `${stfw_plugin_cache_dir}/compare-files/` を削除してから再 install する**（キャッシュパスに版を含めず、両プラグインで同じ運用にそろえている）。
 - キャッシュが無い場合は、版一致のイメージ同梱版 `${stfw_plugin_bundled_dir}/compare-files/{os_arch}/compare_files` を使う（stfw:full。解決順・版一致条件は §4.8「イメージ同梱版へのフォールバック」）。
 
@@ -519,7 +519,7 @@ Assert フェーズの組込みプラグイン。期待値（`expect/`）と収�
 
 | キー | 説明 |
 |---|---|
-| `compare_files_version` | 取得する compare-files のリリースタグ（既定 `v2.3.0`） |
+| `compare_files_version` | 取得する compare-files のリリースタグ（既定 `v2.3.1`） |
 | `on_mismatch` | 比較不一致（compare-files exit 3）の扱い。`error`（既定）= exit 6 に変換してステップ失敗（従来挙動・回帰テスト運用）/ `warn` = exit 3 のまま返して Warn 記録・続行（差分確認運用）。`error` / `warn` 以外の値は設定不正として exit 6 |
 
 **終了コードの対応付け**
@@ -575,7 +575,7 @@ compare の**ディレクトリ比較**は expect と actual の「相対パス�
 
 | キー | 説明 |
 |---|---|
-| `compare_files_version` | 取得する compare-files のリリースタグ（既定 `v2.3.0`。compare の既定と一致させる）。**上書きはプロジェクト共通 `config/plugins/process/compareRegex/config.yml` で行う**（install はプロセス非依存の設定を見る。§4.8） |
+| `compare_files_version` | 取得する compare-files のリリースタグ（既定 `v2.3.1`。compare の既定と一致させる）。**上書きはプロジェクト共通 `config/plugins/process/compareRegex/config.yml` で行う**（install はプロセス非依存の設定を見る。§4.8） |
 | `on_mismatch` | compare と同じ（`error`（既定）= 差分を exit 6 / `warn` = 差分を exit 3 のまま返す / それ以外は exit 6） |
 
 **終了コードの対応付け**: compare-files の `compare_regex` も `0=一致（OK/Ignore）` / `3=差分（NG/LeftOnly/RightOnly）` / `6=エラー` を返し、対応付けは compare と同じ（差分は `on_mismatch` に従う。比較エラーは常に exit 6）。
