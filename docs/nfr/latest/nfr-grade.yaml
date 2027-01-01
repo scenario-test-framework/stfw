@@ -1,8 +1,8 @@
 version: "1.0"
-event_id: "20261125_052806_reflect_ci_vuln_scan"
-created_at: "2026-11-25T05:28:06"
-source: "開発 CI 基盤と配布元の RDRA 差分に基づく非機能再評価（docs/AS-BUILT.md §10.2・§10.4 とワークフロー／スクリプト）"
-trigger_event: "rdra:20261125_052806_reflect_ci_vuln_scan"
+event_id: "20270101_161726_reflect_pq_secret_key"
+created_at: "2027-01-01T16:17:26"
+source: "資格情報の鍵形式変更と鍵の入れ替えの RDRA 差分に基づく非機能再評価（docs/AS-BUILT.md §9）"
+trigger_event: "rdra:20270101_161726_reflect_pq_secret_key"
 
 model_system:
   type: "model1"
@@ -421,9 +421,9 @@ categories:
                 name: "バックアップ対象"
                 important: false
                 grade: 1
-                grade_description: "プロジェクトディレクトリ（特に config/encrypt/ の暗号化キーと config/passwd/ の暗号化資格情報）"
-                reason: "暗号化キーを失うと登録済み資格情報が復号不能になるため（キー再生成の抑止条件が存在）、キーペアと暗号化資格情報をバックアップ対象の中心とする"
-                source_model: "情報: 暗号化キー、パスワード、条件: 暗号化キー再生成の抑止"
+                grade_description: "プロジェクトディレクトリ（特に config/encrypt/ の暗号化キーと config/passwd/ の暗号化資格情報。鍵の入れ替え後は両方を同時に取り直す）"
+                reason: "暗号化キーを失うと登録済み資格情報が復号不能になるため（キー再生成の抑止条件が存在）、キーペアと暗号化資格情報をバックアップ対象の中心とする。stfw secret rotate は両方を書き換えるため、片方だけを戻すと復号できない"
+                source_model: "情報: 暗号化キー、パスワード、条件: 暗号化キー再生成の抑止、暗号化キーの入れ替え"
                 confidence: "medium"
               - id: "C.1.2.3"
                 name: "バックアップ世代管理"
@@ -687,7 +687,7 @@ categories:
                 name: "データ変換"
                 important: false
                 grade: 1
-                grade_description: "S/MIME (RSA+AES256) → age (X25519) への暗号化方式一括変換（stfw secret migrate）"
+                grade_description: "S/MIME (RSA+AES256) → age への暗号化方式一括変換（stfw secret migrate）"
                 reason: "資格情報の暗号化方式変換が移行の中心であり、変換コマンドが提供されるため"
                 source_model: "バリエーション: 資格情報暗号化方式、BUC: 接続情報管理フロー"
                 confidence: "high"
@@ -856,8 +856,8 @@ categories:
                 important: true
                 grade: 1
                 grade_description: "機密データのみ暗号化"
-                reason: "資格情報（パスワード・トークン）を age (X25519) で暗号化保管し平文保管を避ける。エビデンス等その他データは暗号化しないため"
-                source_model: "情報: パスワード（age (X25519) 暗号化）、暗号化キー"
+                reason: "資格情報（パスワード・トークン）を age で暗号化保管し平文保管を避ける。新しい鍵は耐量子の MLKEM768-X25519 とし、X25519 の鍵は stfw secret rotate で入れ替えられる。エビデンス等その他データは暗号化しないため"
+                source_model: "情報: パスワード（age 暗号化）、暗号化キー、バリエーション: 資格情報暗号化方式、条件: 暗号化キーの入れ替え"
                 confidence: "high"
               - id: "E.6.1.2"
                 name: "データ暗号化（通信時）"

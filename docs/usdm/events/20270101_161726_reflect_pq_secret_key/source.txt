@@ -1,0 +1,16 @@
+変更要望: v1.12.0 の資格情報まわりの変更の取り込み（実装契約の正本は docs/AS-BUILT.md §2・§9.1・§9.3。実装に無い挙動を発明しない）
+
+1. 鍵の形式（§9.1）
+   - stfw secret keygen が作る鍵を、age ライブラリが非推奨にした X25519 から耐量子の MLKEM768-X25519 に変えた。
+   - v1.11 以前に作った X25519 の鍵と、その鍵で暗号化した資格情報はそのまま使える。stfw secret set のときだけ stfw secret rotate を勧める警告を出す。
+2. 鍵の入れ替え stfw secret rotate の新設（§9.3）
+   - 鍵を作り直し、age 形式の資格情報をすべて暗号化し直す。パスワードの再登録は不要。
+   - 事前に全件を復号できることを確かめ、1 つでも失敗したら何も変えずにエラー（exit 6）。v0.2 形式は警告して飛ばす。
+   - いまの秘密鍵を config/encrypt/key.txt.{YYYYMMDDhhmmss}.bak（0600）へ退避する。秘密鍵なので git に入れない。
+   - 全件を新しい鍵で復号できると確かめるまで旧鍵を key.txt に残す。途中で止まっても復号でき、再実行で続けられる。
+3. 鍵の組の確認（§9.1）
+   - stfw secret set は key.txt.pub に対応する秘密鍵が key.txt に無ければ保存せずエラー（exit 6）。migrate も変換前に確かめる。key.txt が無い環境では確かめない。
+4. 書き込みの保護（§9.1）
+   - keygen / rotate / set / migrate は .stfw/secret.lock の排他ロックで 1 つずつ行い、一時ファイルから置き換える。ロックは v1.11 以前の stfw には効かない。
+
+範囲外: v1.11.0 の変更（未開始 run の表示、OTLP 送信先のスキーム優先、compare-files / logfilter の既定版）。
