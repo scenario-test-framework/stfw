@@ -13,17 +13,18 @@ vulnerabilities:
   - id: CVE-2026-128085
     paths:
       - "opt/stfw/bundled/k6/*/k6"
-    expired_at: 2027-01-17
+    expired_at: 2027-02-26
     statement: >-
-      Bundled k6 v2.4.0 uses otel/sdk and otel/trace 1.46.0. k6 main already uses 1.47.0;
-      waiting for the next k6 release.
+      Bundled k6 v2.4.0 uses otel/sdk and otel/trace 1.46.0. k6 master already uses 1.48.0;
+      waiting for the next k6 release (v2.4.0 is still the latest as of 2027-01-01).
   - id: GO-2026-5932
     paths:
       - "opt/stfw/bundled/k6/*/k6"
-    expired_at: 2027-01-17
+    expired_at: 2027-02-26
     statement: >-
       Bundled k6 v2.4.0 uses golang.org/x/crypto 0.58.0 (unmaintained openpgp package). The fix
-      (commit 2f1f834) is in 0.59.0, which k6 main already uses; waiting for the next k6 release.
+      (commit 2f1f834) is in 0.59.0, and k6 master already uses 0.62.0;
+      waiting for the next k6 release (v2.4.0 is still the latest as of 2027-01-01).
   - id: CVE-2026-162186
     paths:
       - "opt/stfw/bundled/k6/*/k6"
