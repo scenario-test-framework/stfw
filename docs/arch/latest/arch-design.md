@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| イベントID | 20270101_164949_reflect_legacy_secret_read |
-| 作成日時 | 2027-01-01T16:49:49 |
-| ソース | 旧形式の資格情報の扱いを実装に合わせる RDRA 差分・非機能再評価に基づく設計更新（docs/AS-BUILT.md §9.2） |
+| イベントID | 20270101_170643_reflect_v1110_and_arch_backlog |
+| 作成日時 | 2027-01-01T17:06:43 |
+| ソース | v1.11.0 の RDRA 差分・非機能再評価と、v1.9.0・v1.10.0 の条件の反映漏れに基づく設計更新（docs/AS-BUILT.md §4.7・§4.8・§4.11・§5.5・§6.1） |
 | 言語 | Go（CLI 本体）, 任意言語スクリプト（プラグイン・ステップ: シェルスクリプト等） |
 | フレームワーク | cobra（CLI フレームワーク）, log/slog（構造化ログ）, yaml.v3（設定パース）, html/template + go:embed（静的 HTML レポート・テンプレート同梱）, filippo.io/age（資格情報暗号化。鍵は耐量子の MLKEM768-X25519）, OpenTelemetry SDK（OTLP トレースエクスポート）, testscript（受け入れテスト） |
 | 技術的制約 | Go 単一バイナリ（サーバレス・常駐サービスなし・実行エンジン内包・逐次実行）, 外部データストアなし（プロジェクトディレクトリ配下のファイルベース永続化）, 互換境界 3 つの維持: ディレクトリ規約 / プラグイン env 契約（stfw_* + 終了コード 0/3/6）/ エビデンスディレクトリ規約, 追加ランタイム不要（JVM / Python 2 / Ruby 依存の廃止）, 実行モデルは逐次実行（1 実行 = 1 プロセス）。例外として組込み parallel プロセスタイプにより、プロセスディレクトリ配下に定義した子プロセスの並走を選択できる（max_parallel で同時実行数を制御。互換境界は不変） |
@@ -168,6 +168,7 @@ DIST -->|バイナリ / イメージ配布| CLI
 | SR-013 | scaffold の差分同期（--sync） | stfw scaffold <spec.yml> [--sync] は spec からディレクトリ骨格（scenario > bizdate > process のディレクトリ・metadata.yml・config）を生成する。既存ツリーが無い場合はそのまま生成し、既存ツリーがある場合 --sync は差分同期（spec に有りツリーに無いディレクトリは追加、両方に有るディレクトリは維持、spec に無くなったディレクトリは削除）を行う。--sync 無しで既存ツリーがある場合はエラー終了する。対話的 scaffold 生成（stfw new）とは別に、spec ファイルを単一ソースとしたツリー生成・差分同期の入口を提供する | spec ファイルを単一ソースとしてツリーを安全に再生成・同期できるようにするため（実装契約の正本は AS-BUILT §12） | 条件: scaffold の差分同期（--sync）, 情報: シナリオ spec（scenario.yml）, BUC: テストシナリオ作成フロー | 高 |
 | SR-014 | spec / doc 往復の可逆性 | reverse → scaffold → reverse は骨格（seq / bizdate / group / type / description / requirement_specifications / config サブツリー）が完全一致する（可逆）。data CSV・テストスクリプト・expect などの葉ファイルは往復の対象外とする | シナリオ構造を単一ファイルでレビュー・共有し、そこからツリーを再生成できるようにして版管理・移送を容易にするため（実装契約の正本は AS-BUILT §12） | 条件: spec/doc 往復の可逆性, 情報: シナリオ spec（scenario.yml）, シナリオドキュメント（scenario.md） | 高 |
 | SR-015 | config の ${...} 環境変数展開 | プラグイン / プロセスの config チェーン（プラグイン既定 → プロジェクト config/plugins/process/{type}/ → プロセス config/config.yml）の値中の ${VAR} は、実行環境の環境変数を参照して展開する。stfw run 開始時に stfw.yml（+ 同梱デフォルト）のフラット化結果を実行環境へ export する（v0.2 の export_yaml 互換）ため、config から stfw.yml の設定値を ${stfw_...} で参照できる（例: DB 接続先の identity を stfw.yml の stfw.db.database / stfw.db.user に集約し、config から ${stfw_db_database} / ${stfw_db_user} で参照する）。これは共通 identity の集約であって、接続情報（ホスト・パスワード）の config 直書き解禁ではない（接続先ホストは inventory、パスワードは secret から解決する禁止契約を維持する） | 各シナリオのプロセス config には固有値（テーブル名等）だけを書けばよくし、共通設定値の重複記述によるメンテ漏れを防ぐため（実装契約の正本は AS-BUILT §8.2） | 条件: config の ${...} 環境変数展開（stfw.yml 値参照）, 情報: Process / Plugin 設定（config.yml）, プロジェクト設定（stfw.yml） | 高 |
+| SR-016 | 未開始の run の表示 | ジャーナルが未作成または空の run を未開始とみなし、表示専用のステータス NotStarted で示す（ジャーナルには記録しない）。stfw status は正常終了し、stfw report はレポートを生成せず終了コード 6 とする。レポート一覧にはリンクなしで載せる。未開始の run も最新 run の対象から外さない | 初期化中か強制終了の残骸かをジャーナルだけでは区別できず、過去の run に切り替えると前回の結果を今回の結果と誤認するため（AS-BUILT §5.5・§7.2） | 条件: 未開始の run の扱い, 情報: 実行ジャーナル（journal.jsonl）, HTML レポート, 状態モデル「階層実行ステータス」, BUC: 実行結果監視・確認フロー | 高 |
 
 ### プラグイン実行 (tier-plugin) の方針・ルール
 
@@ -175,7 +176,7 @@ DIST -->|バイナリ / イメージ配布| CLI
 
 | ID | 方針名 | 内容 | 根拠 | RDRA/NFR 要素 | 確信度 |
 |-----|---------|------|------|--------------|:------:|
-| SP-101 | 2 層プラグインエコシステム | 組込みプラグイン群（scripts・収集系 collectLog / collectFile・データストア系 export / import / clear（MySQL / PostgreSQL / Redis）・検証系 compare・実行系 invokeWeb / invokeRest）が Arrange → Act → Collect → Assert 各フェーズの汎用部品を提供し、プロダクト固有の処理（updateBizDate / invokeJob / importMaster 等）は利用者がカスタムプラグインとして組み込みプラグインの組み合わせで実装する | プロダクト固有の知識は利用者側にしか無いため、フレームワークは汎用部品の提供に留め、拡張はプラグイン追加で対応する | 情報: プラグイン, カスタムプラグイン実装ガイド, BUC: プロセスプラグイン拡張フロー, アクター: シナリオ作成者, バリエーション: プラグインフェーズ | 中 |
+| SP-101 | 2 層プラグインエコシステム | 組込みプラグイン群（scripts・収集系 collectLog / collectFile・データストア系 export / import / clear（MySQL / PostgreSQL / Redis）・検証系 compare / compareRegex・実行系 invokeWeb / invokeRest）が Arrange → Act → Collect → Assert 各フェーズの汎用部品を提供し、プロダクト固有の処理（updateBizDate / invokeJob / importMaster 等）は利用者がカスタムプラグインとして組み込みプラグインの組み合わせで実装する | プロダクト固有の知識は利用者側にしか無いため、フレームワークは汎用部品の提供に留め、拡張はプラグイン追加で対応する | 情報: プラグイン, カスタムプラグイン実装ガイド, BUC: プロセスプラグイン拡張フロー, アクター: シナリオ作成者, バリエーション: プラグインフェーズ | 中 |
 | SP-102 | ランタイム依存の宣言と存在チェック | プラグインごとに前提コマンド（k6・RDB クライアント・ssh / scp 等）をランタイム依存として宣言し、stfw validate と run 前静的検証が存在チェックで検出する | 実行時になって判明する依存不足を実行前に検出するため | 条件: プラグインのランタイム依存宣言と存在チェック, バリエーション: Docker イメージ構成 | 中 |
 | SP-103 | 接続情報のホストグループ名参照 | 組み込みプラグインの設定（config.yml）では収集先・接続先を inventory のホストグループ名参照のみで指定し、ホスト名・資格情報を直接記述しない。グループ名 all は全グループ横断の予約値とする | プラグインごとの接続情報の重複と平文資格情報の混入を防ぐため | 条件: プラグイン接続情報のグループ名参照, inventory 全件指定, 情報: インベントリ, 外部システム: テスト対象データストア（MySQL / PostgreSQL / Redis）, バリエーション: ホストグループ | 中 |
 | SP-104 | エビデンスディレクトリ規約と期待値比較 | 収集系プラグイン（collectFile / exportXxx）の出力構造と compare の expect 構造を同型にするディレクトリ規約を第 3 の互換境界として文書化する。compare は compare-files（ファイル比較 OSS）で期待値とエビデンスを比較し、不一致は該当ステップの Error として既存のエラー時停止・Blocked 伝播に載せる | 期待値比較の失敗検知と調査を既存の結果確認手段（status / report / OTel トレース）に一元化するため | 条件: エビデンスディレクトリ規約, 比較不一致はステップ失敗, 情報: 期待値（expect）, エビデンス, 比較結果, 外部システム: compare-files（ファイル比較 OSS） | 中 |
@@ -193,6 +194,9 @@ DIST -->|バイナリ / イメージ配布| CLI
 | SR-104 | sshExec のリモートスクリプト一括実行 | sshExec は自プロセスの scripts/ ディレクトリ配下のスクリプトを、inventory グループで解決した各ホストへ ssh 経由で送り、ファイル名昇順に一括実行する（Act フェーズのリモート実行）。ログインユーザは config.yml（stfw.process.{type} 配下）で指定し、パスワードは secret（age 暗号化）の {host}-{user} を自動参照する（config.yml への直書きは禁止）。SSH ホストキーは ssh trust（known_hosts）の既存機構を利用する。途中のスクリプトがエラー終了した場合は以降のスクリプトを実行せず、リターンコード 6 で即時終了する | リモートホスト上の一連の操作を既存の inventory / secret / ssh trust 機構に載せて安全に一括実行するため（実装契約の正本は AS-BUILT §4.13） | 条件: sshExec のリモートスクリプト一括実行, プラグイン接続情報のグループ名参照, バリエーション: プロセスタイプ, 外部システム: テスト対象ホスト群 | 高 |
 | SR-105 | scpPut の原子的配置 | scpPut は scp でローカルの target/{グループ} 配下のディレクトリ構成を、inventory グループで解決した各ホストへ一括で put する（Arrange フェーズのファイル配置）。グループ毎の配置先ディレクトリを config.yml（stfw.process.{type} 配下）で指定でき、まず一時ディレクトリへ scp put した後に指定した配置先ディレクトリへ mv して原子的に配置する。ログインユーザは config.yml 指定、パスワードは secret（age 暗号化）の {host}-{user} 自動参照（config.yml への直書きは禁止）、SSH ホストキーは ssh trust（known_hosts）の既存機構を利用する | 配置途中の中間状態をテスト対象側から観測させないため（実装契約の正本は AS-BUILT §4.13） | 条件: scpPut の原子的配置, プラグイン接続情報のグループ名参照, バリエーション: プロセスタイプ, 外部システム: テスト対象ホスト群 | 高 |
 | SR-106 | invoke エビデンス HTML レポート生成の優先順 | invokeRest / invokeWeb の HTML レポート（{process}/evidence/report.html）生成の優先順は、(1) k6 web dashboard が十分なデータ（テスト実行時間が集計周期の 2 倍以上、実時間およそ 1 秒以上）でレポートを生成した場合はそれを採用、(2) 生成されない場合（単発 Act 等でデータ不足）は summary.json から自己完結の HTML をプラグイン側でフォールバック生成する。k6 が閾値割れ等で失敗してもサマリ（summary.json）が出力されるため report.html は常に残る | 単発 Act から負荷試験まで、invoke 系の実行エビデンスを常に HTML レポートとして残すため（実装契約の正本は AS-BUILT §4.12） | 条件: invoke エビデンス HTML レポート生成の優先順, 外部システム: grafana k6, 情報: エビデンス, バリエーション: プロセスタイプ | 高 |
+| SR-107 | compare / compareRegex の設定の解決 | compare と compareRegex は、各タイプのプロジェクト共通ディレクトリを COMPAREFILES_CLASSPATH の末尾に加え、互いの共通ディレクトリは自動で読まない。比較レイアウトは後勝ちでプロセスローカルを優先する。起動設定はプロセスローカルを -config で指定し、未記述項目などを、既定の探索で最初に見つかった起動設定 1 件の値で補う。ローカルに明示した false と空配列は保持する | 比較ルールをプロジェクトで共有しながら、プロセスごとに無効化・解除できるようにするため（AS-BUILT §4.11・§4.11.1） | 条件: compareRegex の比較ルール解決, compare / compareRegex の起動設定補完, 外部システム: compare-files（ファイル比較 OSS）, バリエーション: プロセスタイプ | 高 |
+| SR-108 | collectLog の構造化ログと該当 0 件の扱い | collectLog は収集対象ごとにテキスト / JSON Lines / logfmt を選べ、構造化ログではログ内の時刻フィールドで絞り込む。形式の設定はどのホストにも接続する前に検査し、不正なら終了コード 6 とする。対象ファイルはあるが基準時刻以降の該当行が 0 件のとき（logfilter の終了コード 3）は、空のファイルをエビデンスとして収集し、成功として続行する | 設定の誤りを収集前に検知し、ログが出ないことも空の期待値で確かめられるようにするため（AS-BUILT §4.8） | 条件: collectLog のログ形式設定の事前検証, collectLog の該当ログ 0 件時の扱い, 外部システム: logfilter（ログ収集 OSS）, バリエーション: collectLog ログ形式, collectLog 時刻形式, 情報: エビデンス | 高 |
+| SR-109 | 外部ツール設定の適用範囲 | 外部ツールの版など、plugin.yml の provision_keys に宣言した設定は、プラグイン既定 → プロジェクト共通の順で決め、取得時と実行時で同じ値を使う。プロセスの設定に書かれた同名キーは使わず、stfw validate が警告する。宣言キーについては、シナリオ内の Process 設定まで上書きする SR-004 の例外とする | 取得した版と実行時に求める版の食い違いで実行が止まるのを防ぐため（AS-BUILT §4.7・§4.8） | 条件: 外部ツール設定の適用範囲, 設定の上書き順, 情報: プラグイン, Process / Plugin 設定（config.yml） | 高 |
 
 ### ファイルデータストア (tier-file-datastore) の方針・ルール
 
@@ -267,6 +271,7 @@ DIST -->|バイナリ / イメージ配布| CLI
 | CTR-001 | リモート接続の SSH サーバキー検証 | テスト対象ホスト群へのリモート適用（ssh / scp）に先立ち、stfw ssh trust <host\|group> で SSH サーバキーを known_hosts へ登録（旧キー削除 + 新キー登録、inventory グループ指定で一括登録）し、中間者リスクを避ける | NFR E.6.1.2 通信時暗号化(Lv1) への対応。リモート通信は SSH で暗号化し、接続先の真正性を検証する | 情報: SSH サーバキー（known_hosts）, 外部システム: テスト対象ホスト群, NFR E.6.1.2, BUC: 接続情報管理フロー | ユーザー指定 |
 | CTR-002 | OTel エクスポートの送信抑制と非致命扱い | OTEL_EXPORTER_OTLP_ENDPOINT・stfw.otel.endpoint のいずれにも送信先が未設定の場合はトレースを送信しない。送信失敗は実行を失敗させず、実行ログへの警告記録のみとする | 通知経路の障害がテスト実行そのものを止めないようにし、テスト結果の取得を優先するため | 条件: OTel エクスポート先未設定時の送信抑制, OTel エクスポート失敗の非致命扱い | ユーザー指定 |
 | CTR-003 | 構造化ログの stderr 出力 | CLI 本体のログは stderr への構造化ログとして出力する（stdout はコマンド出力専用）。単一ファイル（.stfw/stfw.log）への集約は要求撤回により行わない。OTLP 送信失敗等の警告も本ログに記録する | NFR C.6.1.2 ログ種別への対応。ユーザー指定: ファイルログ要求の撤回（障害調査は stderr 構造化ログ + HTML レポート / OTLP トレースで行う） | 情報: 実行ログ, NFR C.6.1.2 | ユーザー指定 |
+| CTR-004 | OTLP 送信先の環境変数と TLS 判定 | 環境変数で OTLP の送信先を指定した場合、TLS か平文かは URL のスキームで決まり、OTEL_EXPORTER_OTLP_INSECURE / OTEL_EXPORTER_OTLP_TRACES_INSECURE より優先される。TLS で送るには https:// を指定する。送信先の環境変数は OTEL_EXPORTER_OTLP_ENDPOINT と OTEL_EXPORTER_OTLP_TRACES_ENDPOINT で、どちらか一方でも設定されていれば CTR-002 の「送信先が未設定」に当たらない | NFR E.6.1.2 データ暗号化（通信時）(Lv1) への対応。OpenTelemetry SDK v1.48.0 以降の標準の解決に委ねる（AS-BUILT §6.1） | 条件: OTLP 送信の TLS 判定, OTel エクスポート先未設定時の送信抑制, バリエーション: OTel エクスポート設定, 外部システム: OTLP 受信先（OpenTelemetry Collector / 互換バックエンド）, NFR E.6.1.2 | 高 |
 
 ## アプリケーションアーキテクチャ
 

@@ -1,0 +1,15 @@
+変更要望: v1.11.0 の変更の取り込みと、設計への反映漏れの解消（実装契約の正本は docs/AS-BUILT.md。実装に無い挙動を発明しない）
+
+1. 未開始の run の表示（§5.5・§7.2）
+   - ジャーナルが未作成または 0 バイトの run を未開始とみなす。stfw status は run [NotStarted] を表示する（exit 0）。
+   - stfw report はエラー（exit 6）にし、詳細も一覧も生成しない。レポート一覧では NotStarted としてリンクなしで載せる。
+   - 未開始の run も最新 run の対象から外さない。--resume の引き継ぎ元にはならない。ハウスキープは他の run と同じ。
+2. OTLP 送信の TLS 判定（§6.1）
+   - 送信先は OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_TRACES_ENDPOINT / stfw.otel.endpoint のいずれかで指定する（既存の記載にトレース専用の環境変数が抜けていたため補う）。
+   - 環境変数で送信先を指定した場合、URL のスキームが OTEL_EXPORTER_OTLP_INSECURE / OTEL_EXPORTER_OTLP_TRACES_INSECURE より優先される。
+3. 同梱ツールの既定版（§4.8・§4.11・§10.2）
+   - compare-files v2.3.1、logfilter v2.1.2（機能は変わらない）。
+4. 設計への反映漏れ（要求・要件には反映済み）
+   - v1.9.0・v1.10.0 で追加した条件 5 件（compareRegex の比較ルール解決、起動設定補完、collectLog のログ形式設定の事前検証、該当ログ 0 件時の扱い、外部ツール設定の適用範囲）を設計に反映する。
+
+範囲外: v1.8.0 以前に追加され、設計に未反映の条件・情報。
