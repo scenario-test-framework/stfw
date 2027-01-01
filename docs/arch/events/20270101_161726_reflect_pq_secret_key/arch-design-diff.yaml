@@ -1,0 +1,147 @@
+meta:
+  event_id: "20270101_161726_reflect_pq_secret_key"
+  trigger_event: "rdra:20270101_161726_reflect_pq_secret_key, nfr:20270101_161726_reflect_pq_secret_key"
+  created_at: "2027-01-01T16:17:26"
+technology_context:
+  languages:
+    - "Go（CLI 本体）"
+    - "任意言語スクリプト（プラグイン・ステップ: シェルスクリプト等）"
+  frameworks:
+    - "cobra（CLI フレームワーク）"
+    - "log/slog（構造化ログ）"
+    - "yaml.v3（設定パース）"
+    - "html/template + go:embed（静的 HTML レポート・テンプレート同梱）"
+    - "filippo.io/age（資格情報暗号化。鍵は耐量子の MLKEM768-X25519）"
+    - "OpenTelemetry SDK（OTLP トレースエクスポート）"
+    - "testscript（受け入れテスト）"
+  constraints:
+    - "Go 単一バイナリ（サーバレス・常駐サービスなし・実行エンジン内包・逐次実行）"
+    - "外部データストアなし（プロジェクトディレクトリ配下のファイルベース永続化）"
+    - "互換境界 3 つの維持: ディレクトリ規約 / プラグイン env 契約（stfw_* + 終了コード 0/3/6）/ エビデンスディレクトリ規約"
+    - "追加ランタイム不要（JVM / Python 2 / Ruby 依存の廃止）"
+    - "実行モデルは逐次実行（1 実行 = 1 プロセス）。例外として組込み parallel プロセスタイプにより、プロセスディレクトリ配下に定義した子プロセスの並走を選択できる（max_parallel で同時実行数を制御。互換境界は不変）"
+domain_architecture:
+  bounded_contexts:
+    - id: "BC-004"
+      name: "project（プロジェクト環境管理コンテキスト）"
+      ubiquitous_language:
+        - term: "プロジェクト"
+          definition: "stfw init で開始されるシナリオテストの管理単位。stfw.yml の存在で識別・上位探索される"
+        - term: "インベントリ"
+          definition: "環境単位でテスト対象ホストをグループ（web/ap/db 等 + 予約値 all）で管理する定義"
+        - term: "secret"
+          definition: "ホスト×ユーザー単位の資格情報を age で暗号化保管する仕組み。平文で扱わない"
+        - term: "プラグイン解決順"
+          definition: "同名プラグインをプロジェクト → 組込みの順に解決し、プロジェクト側を優先する規則"
+      related_subdomain_id: "SD-004"
+      owned_entity_ids:
+        - "E-001"
+        - "E-002"
+        - "E-003"
+        - "E-004"
+        - "E-005"
+        - "E-006"
+        - "E-007"
+        - "E-008"
+        - "E-022"
+      owned_buc_ids:
+        - "stfw導入フロー"
+        - "プロジェクト初期化フロー"
+        - "接続情報管理フロー"
+        - "プロセスプラグイン拡張フロー"
+      team_ownership: null
+      reason: "情報.tsv のコンテキスト「プロジェクト環境管理」に対応。設定・接続情報・プラグインの管理規則がシナリオ・実行の語彙と独立"
+      source_model: "情報: プロジェクト, インベントリ, 暗号化キー, パスワード, プラグイン, 実装: internal/domain/project"
+      confidence: "user"
+system_architecture:
+  tiers:
+    - id: "tier-file-datastore"
+      name: "ファイルデータストア"
+      description: "プロジェクトディレクトリ配下のファイルベース永続化。外部データストア（RDB / KVS 等）を持たない。実行ジャーナル（追記専用 JSONL）・設定 YAML・age 暗号化ファイル・エビデンス・静的 HTML を保持する"
+      technology_candidates:
+        - "ローカルファイルシステム（YAML / JSONL / CSV / 静的 HTML）"
+        - "追記専用イベントログ（JSONL）"
+        - "公開鍵暗号化ファイル（age）"
+      policies:
+        - id: "SP-202"
+          name: "資格情報の暗号化保管"
+          description: "テスト対象ホストへの資格情報はホスト×ユーザー単位で age により暗号化保管し、平文保管を行わない。重複登録は禁止、キーペアはプロジェクトに 1 組で再生成は --force 指定時のみとする"
+          reason: "NFR E.6.1.1 保管時暗号化(Lv1) への対応。資格情報を平文で扱わない原則を守るため"
+          source_model: "情報: 暗号化キー, パスワード, 条件: パスワード重複登録禁止, 暗号化キー再生成の抑止, バリエーション: 資格情報暗号化方式, NFR E.6.1.1, BUC: 接続情報管理フロー"
+          confidence: "user"
+        - id: "SP-204"
+          name: "暗号化キーの形式と入れ替え"
+          description: "SP-202 を補完する。新しい鍵は耐量子の MLKEM768-X25519 とし、v1.11 以前の X25519 の鍵も引き続き読み書きに使える。鍵の入れ替えは stfw secret rotate で行い、全件を新しい鍵だけで復号できると確かめるまで旧鍵を key.txt に残す。旧秘密鍵は key.txt.{日時}.bak（0600）に退避し、git 管理対象外とする。Windows では 0600 が効かず、置き換え後の key.txt と .bak は格納先フォルダのアクセス権を継承する。登録・変換の前に公開鍵と秘密鍵の組を確かめる。秘密鍵を置かず公開鍵だけで登録する環境では確かめずに登録を許し、変換（migrate）と入れ替え（rotate）は秘密鍵を必須とする。keygen / set / migrate / rotate は .stfw/secret.lock の排他ロックで直列化し、ファイルは一時ファイルからの置き換えで更新する。復号はロックを取らず、失敗時に読み直す"
+          reason: "NFR E.6.1.1 保管時暗号化(Lv1)、C.1.2.2 バックアップ対象(Lv1) への対応。age が X25519 の鍵を非推奨にしたため移行手段を用意し、入れ替えの中断や同時更新で資格情報を失わないようにする（AS-BUILT §9.1・§9.3）"
+          source_model: "情報: 暗号化キー, パスワード, 条件: 暗号化キーの入れ替え, 暗号化キーの組の確認, バリエーション: 資格情報暗号化方式, NFR E.6.1.1, NFR C.1.2.2, BUC: 接続情報管理フロー"
+          confidence: "high"
+      rules:
+        - id: "SR-201"
+          name: "資格情報の旧形式読み込みと一括移行"
+          description: "旧 S/MIME 形式の資格情報は読み込み専用でサポートし、stfw secret migrate で age 形式へ一括変換する（旧ファイルは .bak 退避）。移行リハーサルは実施しない（.bak 退避により失敗時は即時切り戻し可能）"
+          reason: "NFR D.2.1.1 移行方式 / D.4.1.1 データ移行量 / D.5.1.1 移行リハーサル(Lv0) への対応。旧環境からの移行時に資格情報を失わず、平文経由の再登録を不要にするため"
+          source_model: "条件: 資格情報の旧形式移行, NFR D.2.1.1, NFR D.4.1.1, NFR D.5.1.1"
+          confidence: "user"
+data_architecture:
+  entities:
+    - id: "E-005"
+      name: "暗号化キー"
+      source_info: "情報: 暗号化キー"
+      model_type: "resource_mutable"
+      attributes:
+        - name: "key_dir"
+          type: "string"
+          description: "config/encrypt/ 配下の格納先（プロジェクトに 1 組）"
+          nullable: false
+          primary_key: true
+        - name: "private_key"
+          type: "string"
+          description: "age 秘密鍵（MLKEM768-X25519。v1.11 以前の X25519 も利用可）。プロジェクトとして必ず 1 つ保持するが、登録だけを行う環境には置かなくてよい"
+          nullable: false
+          primary_key: false
+        - name: "public_key"
+          type: "string"
+          description: "age 公開鍵（MLKEM768-X25519。v1.11 以前の X25519 も利用可）"
+          nullable: false
+          primary_key: false
+      relationships:
+        - target_entity: "E-002"
+          type: "1:1"
+          description: "プロジェクトに 1 組のキーペア"
+    - id: "E-006"
+      name: "パスワード"
+      source_info: "情報: パスワード"
+      model_type: "resource_mutable"
+      attributes:
+        - name: "file_name"
+          type: "string"
+          description: "資格情報ファイル名（{host}-{user}、config/passwd/ 配下）"
+          nullable: false
+          primary_key: true
+        - name: "host"
+          type: "string"
+          description: "対象ホスト"
+          nullable: false
+          primary_key: false
+        - name: "user_name"
+          type: "string"
+          description: "対象ユーザー"
+          nullable: false
+          primary_key: false
+        - name: "encrypted_value"
+          type: "text"
+          description: "暗号化済み文字列（password・token 等）"
+          nullable: false
+          primary_key: false
+        - name: "encryption_scheme"
+          type: "string"
+          description: "暗号化方式（age。旧 S/MIME は読み込み専用）"
+          nullable: false
+          primary_key: false
+      relationships:
+        - target_entity: "E-005"
+          type: "N:1"
+          description: "プロジェクトの暗号化キーで暗号化・復号される"
+        - target_entity: "E-004"
+          type: "N:1"
+          description: "inventory 管理下のホストへの資格情報"

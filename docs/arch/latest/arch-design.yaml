@@ -1,8 +1,8 @@
 version: "1.0"
-event_id: "20261125_052806_reflect_ci_vuln_scan"
-created_at: "2026-11-25T05:28:06"
-source: "開発 CI 基盤と配布元の RDRA 差分・非機能再評価に基づく設計更新（docs/AS-BUILT.md §10.2・§10.4 とワークフロー／スクリプト）"
-trigger_event: "rdra:20261125_052806_reflect_ci_vuln_scan, nfr:20261125_052806_reflect_ci_vuln_scan"
+event_id: "20270101_161726_reflect_pq_secret_key"
+created_at: "2027-01-01T16:17:26"
+source: "資格情報の鍵形式変更と鍵の入れ替えの RDRA 差分・非機能再評価に基づく設計更新（docs/AS-BUILT.md §9）"
+trigger_event: "rdra:20270101_161726_reflect_pq_secret_key, nfr:20270101_161726_reflect_pq_secret_key"
 
 technology_context:
   languages:
@@ -13,7 +13,7 @@ technology_context:
     - "log/slog（構造化ログ）"
     - "yaml.v3（設定パース）"
     - "html/template + go:embed（静的 HTML レポート・テンプレート同梱）"
-    - "filippo.io/age（X25519 資格情報暗号化）"
+    - "filippo.io/age（資格情報暗号化。鍵は耐量子の MLKEM768-X25519）"
     - "OpenTelemetry SDK（OTLP トレースエクスポート）"
     - "testscript（受け入れテスト）"
   constraints:
@@ -146,7 +146,7 @@ domain_architecture:
         - term: "インベントリ"
           definition: "環境単位でテスト対象ホストをグループ（web/ap/db 等 + 予約値 all）で管理する定義"
         - term: "secret"
-          definition: "ホスト×ユーザー単位の資格情報を age (X25519) で暗号化保管する仕組み。平文で扱わない"
+          definition: "ホスト×ユーザー単位の資格情報を age で暗号化保管する仕組み。平文で扱わない"
         - term: "プラグイン解決順"
           definition: "同名プラグインをプロジェクト → 組込みの順に解決し、プロジェクト側を優先する規則"
       related_subdomain_id: "SD-004"
@@ -505,7 +505,7 @@ system_architecture:
       technology_candidates:
         - "ローカルファイルシステム（YAML / JSONL / CSV / 静的 HTML）"
         - "追記専用イベントログ（JSONL）"
-        - "公開鍵暗号化ファイル（X25519）"
+        - "公開鍵暗号化ファイル（age）"
       policies:
         - id: "SP-201"
           name: "実行ジャーナルを唯一のソースとする"
@@ -515,7 +515,7 @@ system_architecture:
           confidence: "user"
         - id: "SP-202"
           name: "資格情報の暗号化保管"
-          description: "テスト対象ホストへの資格情報はホスト×ユーザー単位で age (X25519) により暗号化保管し、平文保管を行わない。重複登録は禁止、キーペアはプロジェクトに 1 組で再生成は --force 指定時のみとする"
+          description: "テスト対象ホストへの資格情報はホスト×ユーザー単位で age により暗号化保管し、平文保管を行わない。重複登録は禁止、キーペアはプロジェクトに 1 組で再生成は --force 指定時のみとする"
           reason: "NFR E.6.1.1 保管時暗号化(Lv1) への対応。資格情報を平文で扱わない原則を守るため"
           source_model: "情報: 暗号化キー, パスワード, 条件: パスワード重複登録禁止, 暗号化キー再生成の抑止, バリエーション: 資格情報暗号化方式, NFR E.6.1.1, BUC: 接続情報管理フロー"
           confidence: "user"
@@ -525,10 +525,16 @@ system_architecture:
           reason: "NFR A.3.1.1 / A.3.1.2 災害対策(Lv0)、A.4.1.1 RPO / A.4.1.2 RTO(Lv1)、A.2.5.1 ストレージ冗長化(Lv1)、C.1.2.1 バックアップ方式(Lv1) への対応。テスト資産はテキストファイル群であり標準的な版管理で十分"
           source_model: "NFR A.3.1.1, NFR A.3.1.2, NFR A.4.1.1, NFR A.4.1.2, NFR A.2.5.1, NFR C.1.2.1"
           confidence: "medium"
+        - id: "SP-204"
+          name: "暗号化キーの形式と入れ替え"
+          description: "SP-202 を補完する。新しい鍵は耐量子の MLKEM768-X25519 とし、v1.11 以前の X25519 の鍵も引き続き読み書きに使える。鍵の入れ替えは stfw secret rotate で行い、全件を新しい鍵だけで復号できると確かめるまで旧鍵を key.txt に残す。旧秘密鍵は key.txt.{日時}.bak（0600）に退避し、git 管理対象外とする。Windows では 0600 が効かず、置き換え後の key.txt と .bak は格納先フォルダのアクセス権を継承する。登録・変換の前に公開鍵と秘密鍵の組を確かめる。秘密鍵を置かず公開鍵だけで登録する環境では確かめずに登録を許し、変換（migrate）と入れ替え（rotate）は秘密鍵を必須とする。keygen / set / migrate / rotate は .stfw/secret.lock の排他ロックで直列化し、ファイルは一時ファイルからの置き換えで更新する。復号はロックを取らず、失敗時に読み直す"
+          reason: "NFR E.6.1.1 保管時暗号化(Lv1)、C.1.2.2 バックアップ対象(Lv1) への対応。age が X25519 の鍵を非推奨にしたため移行手段を用意し、入れ替えの中断や同時更新で資格情報を失わないようにする（AS-BUILT §9.1・§9.3）"
+          source_model: "情報: 暗号化キー, パスワード, 条件: 暗号化キーの入れ替え, 暗号化キーの組の確認, バリエーション: 資格情報暗号化方式, NFR E.6.1.1, NFR C.1.2.2, BUC: 接続情報管理フロー"
+          confidence: "high"
       rules:
         - id: "SR-201"
           name: "資格情報の旧形式読み込みと一括移行"
-          description: "旧 S/MIME 形式の資格情報は読み込み専用でサポートし、stfw secret migrate で age (X25519) 形式へ一括変換する（旧ファイルは .bak 退避）。移行リハーサルは実施しない（.bak 退避により失敗時は即時切り戻し可能）"
+          description: "旧 S/MIME 形式の資格情報は読み込み専用でサポートし、stfw secret migrate で age 形式へ一括変換する（旧ファイルは .bak 退避）。移行リハーサルは実施しない（.bak 退避により失敗時は即時切り戻し可能）"
           reason: "NFR D.2.1.1 移行方式 / D.4.1.1 データ移行量 / D.5.1.1 移行リハーサル(Lv0) への対応。旧環境からの移行時に資格情報を失わず、平文経由の再登録を不要にするため"
           source_model: "条件: 資格情報の旧形式移行, NFR D.2.1.1, NFR D.4.1.1, NFR D.5.1.1"
           confidence: "user"
@@ -1093,12 +1099,12 @@ data_architecture:
           primary_key: true
         - name: "private_key"
           type: "string"
-          description: "age (X25519) 秘密鍵"
+          description: "age 秘密鍵（MLKEM768-X25519。v1.11 以前の X25519 も利用可）。プロジェクトとして必ず 1 つ保持するが、登録だけを行う環境には置かなくてよい"
           nullable: false
           primary_key: false
         - name: "public_key"
           type: "string"
-          description: "age (X25519) 公開鍵"
+          description: "age 公開鍵（MLKEM768-X25519。v1.11 以前の X25519 も利用可）"
           nullable: false
           primary_key: false
       relationships:
@@ -1132,7 +1138,7 @@ data_architecture:
           primary_key: false
         - name: "encryption_scheme"
           type: "string"
-          description: "暗号化方式（age (X25519)。旧 S/MIME は読み込み専用）"
+          description: "暗号化方式（age。旧 S/MIME は読み込み専用）"
           nullable: false
           primary_key: false
       relationships:
