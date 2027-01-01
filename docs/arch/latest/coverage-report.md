@@ -1,7 +1,7 @@
 # アーキテクチャ設計 要件網羅率レポート
 
-- arch-design: 20270101_161726_reflect_pq_secret_key
-- arch-design 作成日時: 2027-01-01T16:17:26
+- arch-design: 20270101_164949_reflect_legacy_secret_read
+- arch-design 作成日時: 2027-01-01T16:49:49
 
 ## 網羅率サマリ
 

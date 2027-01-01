@@ -1,8 +1,8 @@
 version: "1.0"
-event_id: "20270101_161726_reflect_pq_secret_key"
-created_at: "2027-01-01T16:17:26"
-source: "資格情報の鍵形式変更と鍵の入れ替えの RDRA 差分に基づく非機能再評価（docs/AS-BUILT.md §9）"
-trigger_event: "rdra:20270101_161726_reflect_pq_secret_key"
+event_id: "20270101_164949_reflect_legacy_secret_read"
+created_at: "2027-01-01T16:49:49"
+source: "旧形式の資格情報の扱いを実装に合わせる RDRA 差分に基づく非機能再評価（docs/AS-BUILT.md §9.2）"
+trigger_event: "rdra:20270101_164949_reflect_legacy_secret_read"
 
 model_system:
   type: "model1"
@@ -626,8 +626,8 @@ categories:
                 name: "移行時期"
                 important: false
                 grade: 1
-                grade_description: "利用プロジェクトの任意タイミング（v0.2 系はタグ凍結済み、旧形式は読み込み専用で並行サポート）"
-                reason: "旧 S/MIME 形式は読み込み専用でサポートされ移行前も参照できるため、移行時期の強い制約は無い"
+                grade_description: "利用プロジェクトの任意タイミング（v0.2 系はタグ凍結済み。v1.0 以降で旧形式の資格情報を使う前に変換が必要）"
+                reason: "v1.0 以降へ移る時期は利用プロジェクトが選べるため、移行時期の強い制約は無い。旧 S/MIME 形式の資格情報は v1.0 以降では変換するまで参照できないため、使う前に stfw secret migrate を実行する"
                 source_model: "条件: 資格情報の旧形式移行、README（v0.2.0 タグ凍結）"
                 confidence: "medium"
       - id: "D.2"
@@ -711,7 +711,7 @@ categories:
                 important: true
                 grade: 0
                 grade_description: "リハーサルなし"
-                reason: "移行は可逆（旧ファイル .bak 退避、旧形式読み込み専用サポート）で小規模なため、リハーサルは要求しない"
+                reason: "移行は可逆（旧ファイル .bak 退避）で小規模なため、リハーサルは要求しない"
                 source_model: "条件: 資格情報の旧形式移行"
                 confidence: "medium"
               - id: "D.5.1.2"
