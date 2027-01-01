@@ -542,7 +542,7 @@ compare の**ディレクトリ比較**は expect と actual の「相対パス�
 
 **プロビジョニング（`assets/plugins/process/compareRegex`）**
 
-- compare と同じリリース資産 `compare-files_{version無しv}_{os}_{arch}.tar.gz` を取得し、`compare_regex` を永続キャッシュ `${stfw_plugin_cache_dir}/compare-files/{os_arch}/compare_regex` に配置する（同じディレクトリの一時名へコピーして実行権限を付けてから最終名へ移す。容量不足などで途中で失敗しても、壊れたバイナリが最終名に残って「インストール済み」と判定されないようにする）（`stfw_plugin_cache_dir` はプラグイン種別ごと = `.stfw/cache/plugins/compareRegex/`）。既定バージョン `v2.3.0`、ダウンロード元は `stfw_compare_files_download_base` で差し替え可能、「初回 install 優先」、`compare_files_version` 変更時はキャッシュの `compare-files/` を削除して再 install、はいずれも compare と同じ。
+- compare と同じリリース資産 `compare-files_{version無しv}_{os}_{arch}.tar.gz` を取得し、`compare_regex` を永続キャッシュ `${stfw_plugin_cache_dir}/compare-files/{os_arch}/compare_regex` に配置する（同じディレクトリの一時名へコピーして実行権限を付けてから最終名へ移す。容量不足などで途中で失敗しても、壊れたバイナリが最終名に残って「インストール済み」と判定されないようにする）（`stfw_plugin_cache_dir` はプラグイン種別ごと = `.stfw/cache/plugins/compareRegex/`）。既定バージョン `v2.3.1`、ダウンロード元は `stfw_compare_files_download_base` で差し替え可能、「初回 install 優先」、`compare_files_version` 変更時はキャッシュの `compare-files/` を削除して再 install、はいずれも compare と同じ。
 - キャッシュが無い場合は、版一致のイメージ同梱版 `${stfw_plugin_bundled_dir}/compare-files/{os_arch}/compare_regex` を使う（stfw:full は compare と同じ `compare-files/` へ `compare_files` と `compare_regex` を同梱し、`VERSION` を共有する。§4.8・§10.2）。
 - compare と compareRegex は同梱版を共有するため、両者の既定 `compare_files_version` が食い違うとイメージのビルドを失敗させる（invokeRest / invokeWeb の k6 と同じ）。
 

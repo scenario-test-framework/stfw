@@ -1,8 +1,8 @@
 version: "1.0"
-event_id: "20270101_164949_reflect_legacy_secret_read"
-created_at: "2027-01-01T16:49:49"
-source: "旧形式の資格情報の扱いを実装に合わせる RDRA 差分に基づく非機能再評価（docs/AS-BUILT.md §9.2）"
-trigger_event: "rdra:20270101_164949_reflect_legacy_secret_read"
+event_id: "20270101_170643_reflect_v1110_and_arch_backlog"
+created_at: "2027-01-01T17:06:43"
+source: "v1.11.0 の RDRA 差分に基づく非機能再評価（docs/AS-BUILT.md §6.1）"
+trigger_event: "rdra:20270101_170643_reflect_v1110_and_arch_backlog"
 
 model_system:
   type: "model1"
@@ -864,7 +864,7 @@ categories:
                 important: true
                 grade: 1
                 grade_description: "外部通信のみ暗号化（TLS）"
-                reason: "テスト対象ホストとの通信は ssh/scp、配布物取得は HTTPS で暗号化される。OTLP・データストア接続の暗号化は接続先構成に依存するため"
+                reason: "テスト対象ホストとの通信は ssh/scp、配布物取得は HTTPS で暗号化される。OTLP は送信先 URL のスキーム（https:// なら TLS）で決まり、データストア接続の暗号化は接続先構成に依存するため"
                 source_model: "外部システム: テスト対象ホスト群（scp/ssh）、配布元（GitHub Releases / ghcr.io）"
                 confidence: "medium"
           - id: "E.6.2"

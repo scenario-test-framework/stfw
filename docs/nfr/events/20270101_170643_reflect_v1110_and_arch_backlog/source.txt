@@ -1,0 +1,3 @@
+RDRA 差分 20270101_170643_reflect_v1110_and_arch_backlog に基づく非機能再評価。
+変更要望: docs/usdm/events/20270101_170643_reflect_v1110_and_arch_backlog/source.txt
+根拠: docs/AS-BUILT.md §6.1
