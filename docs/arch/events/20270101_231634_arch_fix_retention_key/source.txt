@@ -1,0 +1,4 @@
+設計の「実行ログ運用」（SR-002）に残っていた旧設定名 `stfw.housekeep.retention` を、実際の設定名 `stfw.housekeep.retention_days` に直す。
+ユーザー確定の項目のため、名前だけの修正であることを示して承認を得た（2027-01-01）。
+要求・要件・非機能の変更はない。
+根拠: docs/AS-BUILT.md §5.6
