@@ -1,0 +1,3 @@
+RDRA 差分 20270101_164949_reflect_legacy_secret_read に基づく非機能再評価。
+変更要望: docs/usdm/events/20270101_164949_reflect_legacy_secret_read/source.txt
+根拠: docs/AS-BUILT.md §9.2

@@ -1,8 +1,8 @@
 version: "1.0"
-event_id: "20270101_161726_reflect_pq_secret_key"
-created_at: "2027-01-01T16:17:26"
-source: "資格情報の鍵形式変更と鍵の入れ替えの RDRA 差分・非機能再評価に基づく設計更新（docs/AS-BUILT.md §9）"
-trigger_event: "rdra:20270101_161726_reflect_pq_secret_key, nfr:20270101_161726_reflect_pq_secret_key"
+event_id: "20270101_164949_reflect_legacy_secret_read"
+created_at: "2027-01-01T16:49:49"
+source: "旧形式の資格情報の扱いを実装に合わせる RDRA 差分・非機能再評価に基づく設計更新（docs/AS-BUILT.md §9.2）"
+trigger_event: "rdra:20270101_164949_reflect_legacy_secret_read, nfr:20270101_164949_reflect_legacy_secret_read"
 
 technology_context:
   languages:
@@ -534,7 +534,7 @@ system_architecture:
       rules:
         - id: "SR-201"
           name: "資格情報の旧形式読み込みと一括移行"
-          description: "旧 S/MIME 形式の資格情報は読み込み専用でサポートし、stfw secret migrate で age 形式へ一括変換する（旧ファイルは .bak 退避）。移行リハーサルは実施しない（.bak 退避により失敗時は即時切り戻し可能）"
+          description: "旧 S/MIME 形式の資格情報は移行するまで復号参照できず（参照は Error（exit 6）となり stfw secret migrate を案内する）、stfw secret migrate で age 形式へ一括変換する（旧ファイルは .bak 退避）。移行リハーサルは実施しない（.bak 退避により失敗時は即時切り戻し可能）"
           reason: "NFR D.2.1.1 移行方式 / D.4.1.1 データ移行量 / D.5.1.1 移行リハーサル(Lv0) への対応。旧環境からの移行時に資格情報を失わず、平文経由の再登録を不要にするため"
           source_model: "条件: 資格情報の旧形式移行, NFR D.2.1.1, NFR D.4.1.1, NFR D.5.1.1"
           confidence: "user"
@@ -1138,7 +1138,7 @@ data_architecture:
           primary_key: false
         - name: "encryption_scheme"
           type: "string"
-          description: "暗号化方式（age。旧 S/MIME は読み込み専用）"
+          description: "暗号化方式（age。旧 S/MIME は移行専用）"
           nullable: false
           primary_key: false
       relationships:
