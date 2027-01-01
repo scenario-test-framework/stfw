@@ -67,7 +67,7 @@ BC 間の共有は ID とジャーナルイベントのみである。notify・H
 
 | 項目 | 仕様 |
 |---|---|
-| バージョン | `stfw --version`。ビルド時に `-ldflags -X ...cli.Version=` で注入（未注入時 `1.11.0-dev`） |
+| バージョン | `stfw --version`。ビルド時に `-ldflags -X ...cli.Version=` で注入（未注入時 `1.12.0-dev`） |
 | グローバルフラグ | `-l, --log-level <error\|warn\|info\|debug\|trace>`（未指定時は stfw.yml の `stfw.loglevel`、不明値は info） |
 | ログ出力 | slog TextHandler を **stderr** へ出力（stdout はコマンド出力専用）。マスキング Writer（§9.4）を必ず経由する |
 | プロジェクトディレクトリ解決 | ① 環境変数 `STFW_PROJ_DIR` → ② カレントから上位への `stfw.yml` 探索 → ③ カレントディレクトリ（未初期化とみなす） |
@@ -99,7 +99,8 @@ BC 間の共有は ID とジャーナルイベントのみである。notify・H
 | `stfw inventory list [group]` | 省略時は `all` | グループのホスト一覧を改行区切り出力（昇順・重複排除。未定義グループは空出力） |
 | `stfw inventory exists <group>` | group | グループの存在を `true` / `false` で出力 |
 | `stfw inventory arch <host>` | host | ホストに設定された arch を出力（未設定・未定義ホストは空行）。収集系プラグインが logfilter バイナリを arch 別に送り分けるために使う（§4.8） |
-| `stfw secret keygen [-f, --force]` | | age (X25519) キーペア生成。既存キーは `--force` 必須。受信者公開鍵（`age1...`）を stdout 出力 |
+| `stfw secret keygen [-f, --force]` | | age（耐量子）キーペア生成。既存キーは `--force` 必須（登録済みの secret は復号できなくなる。残したまま鍵を替えるときは `secret rotate`）。受信者公開鍵（`age1pq1...`）を stdout 出力 |
+| `stfw secret rotate` | なし | 新しい鍵を作り、登録済みの age 形式の secret をすべて暗号化し直す。受信者公開鍵を stdout 出力（§9.3） |
 | `stfw secret set [-f, --force] <host> <user> [password]` | password 省略時: 端末なら非エコー対話入力、パイプなら stdin 1 行 | age 暗号化して `config/passwd/{host}-{user}` へ保存。既存エントリは `--force` 必須 |
 | `stfw secret show <host> <user>` | | 復号して stdout へ表示（意図的な表示のためマスキング登録しない） |
 | `stfw secret migrate` | なし | v0.2 形式（openssl S/MIME）の secret を age へ一括変換（§9.2） |
@@ -993,9 +994,12 @@ v0.2 の `stfw.webhooks.*` は警告なしで読み飛ばされる（env とし�
 
 | 項目 | 仕様 |
 |---|---|
-| 暗号方式 | age（X25519）。保存は ASCII armor 形式（`-----BEGIN AGE ENCRYPTED FILE-----`）+ 末尾改行 |
+| 暗号方式 | age。鍵は耐量子の MLKEM768-X25519（公開鍵 `age1pq1...`、秘密鍵 `AGE-SECRET-KEY-PQ-1...`）。v1.11 以前が作った X25519 の鍵（`age1...` / `AGE-SECRET-KEY-1...`）もそのまま使え、`secret set` のときだけ `secret rotate` を勧める警告を出す。保存は ASCII armor 形式（`-----BEGIN AGE ENCRYPTED FILE-----`）+ 末尾改行 |
 | キーペア | `config/encrypt/key.txt`（秘密鍵・0600・age-keygen 互換レイアウト: コメント 2 行 + 鍵 1 行）/ `config/encrypt/key.txt.pub`（受信者公開鍵・0644） |
 | secret ファイル | `config/passwd/{host}-{user}`（0600）。`host` / `user` 中の `:` は `_` へ置換。空・パス区切り・`.` `..` は拒否 |
+| 書き込み | 一時ファイルへ書いてから置き換える（途中で止まっても元のファイルが壊れない） |
+| 同時実行 | keygen / rotate / set / migrate は `.stfw/secret.lock` の排他ロックで 1 つずつ行う（後のものは待つ。強制終了してもロックは残らない） |
+| 鍵の組の確認 | `secret set` は、`key.txt.pub` に対応する秘密鍵が `key.txt` に無ければ保存せずエラー（exit 6）。`secret migrate` も変換を始める前に確かめる。`key.txt` が無い環境では確かめない |
 | 再生成・上書き抑止 | keygen は既存 `key.txt` があれば `--force` 必須。set は既存エントリがあれば `--force` 必須（v0.2 互換） |
 | 空パスワード | 拒否（`password must not be empty`） |
 
@@ -1009,14 +1013,34 @@ v0.2 の `stfw.webhooks.*` は警告なしで読み飛ばされる（env とし�
 | 前提 | 事前に `stfw secret keygen` 済みであること。age 形式のファイルはスキップ |
 | 旧形式の直接読込 | `secret show` 等は復号せずエラー（`run \`stfw secret migrate\` first` を案内） |
 
-### 9.3 マスキング仕様
+### 9.3 鍵の入れ替え（rotate）
+
+X25519 の鍵から耐量子鍵への移行と、鍵の定期的な入れ替えに使う。途中で止まっても、どの secret も復号できる状態を保つ。
+
+| 手順 | 内容 |
+|---|---|
+| 1. 事前確認 | age 形式の secret をすべて復号する。1 つでも失敗したら何も変えずにエラー（exit 6）。v0.2 形式は旧 RSA キーで暗号化されていて対象外のため、警告して飛ばす |
+| 2. 退避 | いまの秘密鍵を `config/encrypt/key.txt.{YYYYMMDDhhmmss}.bak`（0600。同じ秒に重なったら `-2` から連番）へ複製する。別のブランチなどに残る旧 secret を読むため。不要になったら手で消す |
+| 3. 鍵の切り替え | `key.txt` を「新しい鍵 + いまの鍵」にし、`key.txt.pub` を新しい公開鍵にする |
+| 4. 再暗号化 | 各 secret を新しい鍵で暗号化し直す |
+| 5. 仕上げ | すべての secret が新しい鍵だけで復号できることを確かめてから、`key.txt` を新しい鍵だけにする |
+
+- 退避した `.bak` は秘密鍵なので git に入れない。`stfw init` の `.gitignore` は `config/encrypt/*.bak` を除外する。**v1.11 以前に作ったプロジェクトは `.gitignore` へ手で足す**
+- 鍵や secret がシンボリックリンクなら、リンクを残してリンク先を更新する
+- Windows の 0600 は効かず、置き換えた鍵と `.bak` のアクセス権は `config/encrypt/` から継承する。利用者を絞るときはフォルダに設定する
+- ロックは v1.11 以前の stfw には効かない。**同じプロジェクトで旧版の `secret set` などを同時に実行しない**（更新が失われうる）
+- 途中で止まったら、もう一度 `stfw secret rotate` を実行する（`key.txt` に両方の鍵があるため続きから復号できる）
+- 鍵を複数の環境で共有しているときは、新しい `key.txt`・`key.txt.pub` と `config/passwd/` を一緒に配る
+- 新しい鍵の secret は v1.0.0 以降の stfw で読める（age v1.3 以降を含むため）
+
+### 9.4 マスキング仕様
 
 - 全ログ出力（stderr）は Masker（io.Writer ラッパ）を経由し、登録済みシークレット文字列を `[secret]` へ置換する
 - 初期登録: 環境変数 `PASSWORD` / `TOKEN` の値（設定されている場合。v0.2 互換）
-- 追加登録: `secret set` の入力値、`secret migrate` の復号値
+- 追加登録: `secret set` の入力値、`secret migrate` / `secret rotate` の復号値
 - `secret show` の出力は意図的な表示のため登録しない
 
-### 9.4 inventory
+### 9.5 inventory
 
 | 項目 | 仕様 |
 |---|---|
@@ -1038,7 +1062,7 @@ stfw_inventory:
       arch: linux_amd64
 ```
 
-### 9.5 ssh trust
+### 9.6 ssh trust
 
 | 手順 | 内容 |
 |---|---|
@@ -1047,7 +1071,7 @@ stfw_inventory:
 | 3. 旧キー削除 | `ssh-keygen -R <host>`（出力破棄） |
 | 4. 再登録 | `ssh-keyscan <host>` の stdout を `~/.ssh/known_hosts` へ追記（ディレクトリ 0700 / ファイル 0600 で作成） |
 
-> 根拠: `internal/domain/project/{secret,inventory}.go`, `internal/repository/{secret,inventory}.go`, `internal/usecase/{secret/secret.go,sshtrust/sshtrust.go}`, `internal/gateway/sshkeyscan.go`, `internal/presentation/logger/masker.go`, `test/acceptance/testdata/script/{secret_鍵生成とパスワード設定の場合_暗号化して保存すること,secret_旧形式の場合_ageへ移行できること,sshTrust_未登録ホストの場合_knownhostsへ登録すること,inventory_グループを問い合わせる場合_ホストを解決すること}.txtar`
+> 根拠: `internal/domain/project/{secret,inventory}.go`, `internal/repository/{secret,inventory}.go`, `internal/usecase/{secret/secret.go,sshtrust/sshtrust.go}`, `internal/gateway/sshkeyscan.go`, `internal/presentation/logger/masker.go`, `test/acceptance/testdata/script/{secret_鍵生成とパスワード設定の場合_暗号化して保存すること,secret_旧形式の場合_ageへ移行できること,secret_鍵を入れ替える場合_登録済みのsecretを引き続き復号できること,sshTrust_未登録ホストの場合_knownhostsへ登録すること,inventory_グループを問い合わせる場合_ホストを解決すること}.txtar`
 
 ---
 
@@ -1142,7 +1166,7 @@ v0.2（Bash + digdag）系にユーザーはおらず移行ガイドは廃止し
 - **webhook 通知の廃止** → OTLP トレースエクスポートへ置換（§6）
 - **dig 生成の廃止** → `stfw validate` の静的検証へ昇格。`stfw server` / digdag 系コマンドの廃止
 - コマンド体系の整理（`scenario -i` → `new scenario` 等）
-- secret の保存形式を openssl S/MIME → age (X25519) へ変更（`stfw secret migrate` で一括変換、§9.2）
+- secret の保存形式を openssl S/MIME → age へ変更（`stfw secret migrate` で一括変換、§9.2）
 - `STFW_HOME` の廃止、bizdate の実在日付検証の追加、run_id の形式は互換維持（同一秒の連続実行時の採番時刻の繰り上げは v1 で追加。§5.2）
 
 > 根拠: `README.md`

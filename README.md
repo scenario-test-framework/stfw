@@ -244,7 +244,7 @@ See [docs/AS-BUILT.md](docs/AS-BUILT.md) §4 for the detailed contract and setti
 | `stfw status [run_id]` | show the result tree |
 | `stfw report [run_id] [--out dir]` | regenerate the HTML report |
 | `stfw inventory list/exists` | inspect host groups |
-| `stfw secret keygen/set/show/migrate` | encrypted credential management (age) |
+| `stfw secret keygen/rotate/set/show/migrate` | encrypted credential management (age) |
 | `stfw ssh trust <host\|group>` | register SSH server keys in known_hosts |
 | `stfw plugin list/install` | process plugin management |
 

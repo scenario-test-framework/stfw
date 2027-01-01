@@ -1,4 +1,4 @@
-// Package secret は stfw secret (keygen / set / show / migrate) のビジネスフローを制御する。
+// Package secret は stfw secret (keygen / rotate / set / show / migrate) のビジネスフローを制御する。
 package secret
 
 import (
@@ -14,6 +14,12 @@ import (
 // Keygen は age 暗号化キーペアを生成する。
 // 既存キーの再生成抑止 (--force 必須) は v0.2 の gen-encrypt-key 互換の条件。
 func Keygen(log *slog.Logger, out io.Writer, projDir string, force bool) error {
+	unlock, err := repository.LockSecrets(projDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	exists := repository.AgeKeyExists(projDir)
 	if err := project.ValidateKeygen(exists, force); err != nil {
 		return err
@@ -31,6 +37,71 @@ func Keygen(log *slog.Logger, out io.Writer, projDir string, force bool) error {
 	return nil
 }
 
+// Rotate は新しい鍵を生成し、登録済みの age 形式のシークレットをすべて暗号化し直す。
+// 途中で止まっても復号できなくならない順序で書き込む (AS-BUILT §9.3)。
+// 復号値は register (Masker への登録) を経由させ、ログへの漏洩を防ぐ。
+func Rotate(log *slog.Logger, out io.Writer, projDir string, register func(secret string)) error {
+	unlock, err := repository.LockSecrets(projDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	if !repository.AgeKeyExists(projDir) {
+		return fmt.Errorf("age encrypt key is not generated (run `stfw secret keygen` first)")
+	}
+	all, err := repository.ListSecretNames(projDir)
+	if err != nil {
+		return fmt.Errorf("rotate: %w", err)
+	}
+	for _, name := range all {
+		raw, err := repository.ReadSecretFile(projDir, name)
+		if err != nil {
+			return fmt.Errorf("rotate: %w", err)
+		}
+		if repository.IsLegacySecret(raw) {
+			log.Warn("skip v0.2 format secret (run `stfw secret migrate`)", "file", name)
+		}
+	}
+	names, err := repository.ListRotatableSecretNames(projDir)
+	if err != nil {
+		return fmt.Errorf("rotate: %w", err)
+	}
+
+	// 復号できないものがあれば、何も変えずに終える
+	type entry struct{ name, plain string }
+	var entries []entry
+	for _, name := range names {
+		plain, err := repository.LoadSecret(projDir, name)
+		if err != nil {
+			return fmt.Errorf("rotate: nothing was changed: %w", err)
+		}
+		register(plain)
+		entries = append(entries, entry{name, plain})
+	}
+
+	rotation, err := repository.BeginAgeKeyRotation(projDir)
+	if err != nil {
+		return fmt.Errorf("rotate: %w", err)
+	}
+	// 以降で失敗しても退避した鍵は残るため、先に知らせる
+	log.Warn("the previous private key was backed up: do not commit it, and delete it when it is no longer needed",
+		"backup", rotation.BackupPath)
+	for _, e := range entries {
+		if err := repository.SaveSecret(projDir, e.name, e.plain); err != nil {
+			return fmt.Errorf("rotate: %s (run `stfw secret rotate` again): %w", e.name, err)
+		}
+		log.Info("secret re-encrypted", "file", e.name)
+	}
+	if err := rotation.Finish(); err != nil {
+		return fmt.Errorf("rotate: the previous key is kept in key.txt (run `stfw secret rotate` again): %w", err)
+	}
+
+	fmt.Fprintln(out, rotation.Recipient)
+	log.Info("encrypt key rotated", "secrets", len(entries))
+	return nil
+}
+
 // Set はシークレットを age で暗号化して config/passwd/{host}-{user} へ保存する。
 // 重複登録禁止 (--force 必須) は v0.2 の passwd 互換の条件。
 // シークレット値はログへ出力しない。
@@ -43,6 +114,12 @@ func Set(log *slog.Logger, projDir, host, user, secret string, force bool) error
 		return err
 	}
 
+	unlock, err := repository.LockSecrets(projDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	exists := repository.SecretExists(projDir, name)
 	if err := project.ValidateSecretSave(exists, force); err != nil {
 		return fmt.Errorf("%s: %w", repository.SecretPath(projDir, name), err)
@@ -52,6 +129,9 @@ func Set(log *slog.Logger, projDir, host, user, secret string, force bool) error
 		return fmt.Errorf("secret save: %w", err)
 	}
 	log.Info("secret saved", "file", repository.SecretPath(projDir, name))
+	if pq, err := repository.IsPostQuantumAgeKey(projDir); err == nil && !pq {
+		log.Warn("encrypt key is X25519, which is not post-quantum (run `stfw secret rotate` to replace it)")
+	}
 	return nil
 }
 
@@ -104,8 +184,19 @@ func RegisterAll(log *slog.Logger, projDir string, register func(secret string))
 // 旧 RSA キーペアで復号し、age で再暗号化する。変換元は {name}.bak へ退避する。
 // 復号値は register (Masker への登録) を経由させ、ログへの漏洩を防ぐ。
 func Migrate(log *slog.Logger, out io.Writer, projDir string, register func(secret string)) error {
+	unlock, err := repository.LockSecrets(projDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	if !repository.AgeKeyExists(projDir) {
 		return fmt.Errorf("age encrypt key is not generated (run `stfw secret keygen` first)")
+	}
+
+	// 退避した後で保存に失敗しないよう、鍵の組を先に確かめる
+	if err := repository.ValidateAgeKeyPair(projDir); err != nil {
+		return fmt.Errorf("migrate: %w", err)
 	}
 
 	names, err := repository.ListSecretNames(projDir)

@@ -224,7 +224,7 @@ Arrange → Act → Collect → Assert のシナリオテストを部品の組�
 | `stfw status [run_id]` | 実行結果ツリーの表示 |
 | `stfw report [run_id] [--out dir]` | HTML レポート再生成 |
 | `stfw inventory list/exists` | ホストグループの参照 |
-| `stfw secret keygen/set/show/migrate` | 資格情報の暗号化管理 (age) |
+| `stfw secret keygen/rotate/set/show/migrate` | 資格情報の暗号化管理 (age) |
 | `stfw ssh trust <host\|group>` | SSH サーバキーの known_hosts 登録 |
 | `stfw plugin list/install` | プロセスプラグイン管理 |
 

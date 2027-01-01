@@ -20,6 +20,7 @@ func newSecretCmd(a *app) *cobra.Command {
 	}
 	cmd.AddCommand(
 		newSecretKeygenCmd(a),
+		newSecretRotateCmd(a),
 		newSecretSetCmd(a),
 		newSecretShowCmd(a),
 		newSecretMigrateCmd(a),
@@ -31,7 +32,7 @@ func newSecretKeygenCmd(a *app) *cobra.Command {
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "keygen",
-		Short: "generate encrypt key pair (age X25519)",
+		Short: "generate encrypt key pair (age, post-quantum)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := secret.Keygen(a.log, cmd.OutOrStdout(), a.projDir, force); err != nil {
@@ -41,8 +42,23 @@ func newSecretKeygenCmd(a *app) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVarP(&force, "force", "f", false, "force regenerate")
+	cmd.Flags().BoolVarP(&force, "force", "f", false, "force regenerate (existing secrets become unreadable; use rotate to keep them)")
 	return cmd
+}
+
+func newSecretRotateCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "rotate",
+		Short: "replace encrypt key pair and re-encrypt all credentials",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := secret.Rotate(a.log, cmd.OutOrStdout(), a.projDir, a.masker.Register); err != nil {
+				a.log.Error(err.Error())
+				return &exitError{code: run.ExitError, err: err}
+			}
+			return nil
+		},
+	}
 }
 
 func newSecretSetCmd(a *app) *cobra.Command {
