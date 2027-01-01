@@ -1,0 +1,277 @@
+meta:
+  event_id: "20270101_193406_arch_update_for_v180_backlog"
+  trigger_event: "rdra:20261125_044114_compare_regex_process_type, rdra:20261125_050658_reflect_run_workspace_resume_bundled_tools"
+  created_at: "2027-01-01T19:34:06"
+domain_architecture:
+  bounded_contexts:
+    - id: "BC-001"
+      name: "scenario（シナリオ構造管理コンテキスト）"
+      ubiquitous_language:
+        - term: "シナリオ"
+          definition: "業務日付をまたぐ一連の業務処理を記述するテストの最上位単位。scenario/{name} ディレクトリで識別され、ディレクトリ構造そのものが実行定義となる"
+        - term: "業務日付（bizdate）"
+          definition: "シナリオ内でテストを日付単位に区切って進行させる単位。_{seq}_{bizdate} 形式・YYYYMMDD の 8 桁数字"
+        - term: "プロセス"
+          definition: "業務日付内のまとまった処理単位。_{seq}_{group}_{process_type} 形式でプロセスタイプ（プラグイン）と結びつく"
+        - term: "ステップ"
+          definition: "プロセス内 scripts/ 直下の実行可能ファイル。ファイル名昇順が実行順"
+        - term: "spec / doc"
+          definition: "シナリオツリー（規約ベースの記述 = 正）から stfw scenario reverse で生成する機械可読 spec（<name>.yml）と人間可読ドキュメント（<name>.md）。stfw scaffold が spec からツリー骨格を再生成する（往復可逆）"
+      related_subdomain_id: "SD-001"
+      owned_entity_ids:
+        - "E-009"
+        - "E-010"
+        - "E-011"
+        - "E-012"
+        - "E-013"
+        - "E-014"
+        - "E-023"
+        - "E-026"
+        - "E-027"
+        - "E-029"
+      owned_buc_ids:
+        - "テストシナリオ作成フロー"
+        - "シナリオ静的検証フロー"
+      team_ownership: null
+      reason: "情報.tsv のコンテキスト「シナリオ構造管理」に対応。シナリオ記述の語彙（規約・階層）が実行時の語彙（run_id・ステータス）と独立。E-026 / E-027（シナリオ spec / ドキュメント）は情報.tsv のコンテキスト割当（シナリオ構造管理）に従い追加（既存のユーザー確定内容は不変・追記のみ）"
+      source_model: "情報: シナリオ, 業務日付, プロセス, スクリプト（ステップ）, シナリオ spec（scenario.yml）, シナリオドキュメント（scenario.md）, 実装: internal/domain/scenario"
+      confidence: "user"
+    - id: "BC-002"
+      name: "run（実行管理コンテキスト）"
+      ubiquitous_language:
+        - term: "実行（run）"
+          definition: "stfw run で採番される run_id（_{YYYYMMDDHHMMSS}_{PID}）を ID とする一括自動実行の単位。再実行は常に新しい run_id の別実行"
+        - term: "実行ジャーナル"
+          definition: "実行結果の唯一のソース。各階層・ステップの開始・終了をイベント時刻つきで記録する追記専用 JSONL"
+        - term: "Blocked"
+          definition: "先行ステップのエラーにより未実行のままスキップされたステップの終了状態。エラー時停止ポリシーの担保"
+      related_subdomain_id: "SD-002"
+      owned_entity_ids:
+        - "E-015"
+        - "E-016"
+        - "E-017"
+        - "E-020"
+        - "E-024"
+        - "E-025"
+        - "E-028"
+      owned_buc_ids:
+        - "シナリオ一括自動実行フロー"
+      team_ownership: null
+      reason: "情報.tsv のコンテキスト「実行管理」に対応。実行時の状態遷移（階層実行ステータス）とジャーナルが独立した語彙体系を持つ"
+      source_model: "情報: 実行（run）, 実行ジャーナル（journal.jsonl）, 状態モデル「階層実行ステータス」, 実装: internal/domain/run"
+      confidence: "user"
+system_architecture:
+  tiers:
+    - id: "tier-cli"
+      name: "CLI 本体（stfw コマンド）"
+      description: "Go 単一バイナリの CLI。presentation〜gateway の 5 層と実行エンジン（内蔵ランナー）を内包し、init / new / scaffold / validate / run / status / report / inventory / secret / ssh / plugin / scenario の各コマンドを提供する"
+      technology_candidates:
+        - "CLI（単一バイナリ配布・ランタイム依存なし）"
+        - "内蔵実行エンジン（木構造の逐次実行 + parallel 子プロセス並走）"
+        - "構造化ログ（stderr 出力）"
+      policies: []
+      rules:
+        - id: "SR-010"
+          name: "実行結果ハウスキープ"
+          description: "stfw run の開始時に、保存期間（stfw.yml の stfw.housekeep.retention_days）を過ぎた run ディレクトリ（.stfw/runs/{run_id}。実行ジャーナルと、エビデンスを含む実行ワークスペース）と HTML レポート（.stfw/reports/runs/{run_id}.html）を物理削除し、レポート index を再生成して削除済み run を index に残さない。専用サブコマンド・常駐ジョブは設けず、定期実行が必要な場合は外部スケジューラ（cron 等）から stfw run を回す運用とする（run 都度ハウスキープにより保存期間が実質維持される）。エビデンスも run ディレクトリごと削除されるため、残す必要があるものは保存期間内に外部へ回収する。期限は run_id の採番時刻で判定し、実行中の run も対象になるため、保存期間は最長の実行時間より十分長くする。部分実行で指定ノードが存在しない場合は fail-fast が先行し、ハウスキープは実行しない"
+          reason: "NFR C.6.1.1 ログ保管期間(Lv1) への対応。常駐ジョブなしで実行結果の保存期間を担保するため（実装契約の正本は AS-BUILT §5.6）"
+          source_model: "条件: 実行結果ハウスキープ, バリエーション: 実行結果保存期間設定, 情報: 実行ジャーナル（journal.jsonl）, 実行ワークスペース, HTML レポート, NFR C.6.1.1"
+          confidence: "high"
+        - id: "SR-017"
+          name: "実行ワークスペースの複製"
+          description: "run_id の採番とジャーナル作成の後、run の node_start より前に、対象シナリオを .stfw/runs/{run_id}/workspace/{scenario_name}/ へ複製し、プロセスは複製側で実行する。scenario/ 配下の正本には書き込まない。シンボリックリンクはリンク先の実体を複製し、通常ファイルとディレクトリの権限は保つ（setuid・setgid・sticky を除く）。規約上のプロセス直下の evidence/・actual/・result/ は複製しない。FIFO などの特殊ファイル、参照切れ、循環はエラーとする。複製に失敗したら実行を始めずに終了コード 6 とし、run ディレクトリを可能な限り削除する"
+          reason: "実行時の生成物を run ごとに分け、正本を守りながら同じシナリオを並走できるようにするため（AS-BUILT §5.7）"
+          source_model: "条件: 実行ワークスペースの複製, 情報: 実行ワークスペース, シナリオ, エビデンス, 比較結果, BUC: シナリオ一括自動実行フロー"
+          confidence: "high"
+        - id: "SR-018"
+          name: "resume の引き継ぎ"
+          description: "--resume は、完了済み（run の node_end を記録済み）の run だけを引き継ぎ元にする。ハウスキープの後・採番の前に検証し、引き継ぎ元が不正・不存在・未完了の場合や、対象シナリオが引き継ぎ元のワークスペースに無い場合は、実行を始めずに終了コード 6 とする。正本を複製した後で、引き継ぎ元の同じシナリオのツリーを上書きせずに取り込み、同じパスでは正本を優先する。正本から削除したファイルも、引き継ぎ元に残っていれば引き継ぐ。引き継いだ実行も新しい run_id の別実行とし、ジャーナルに resume_from を記録する"
+          reason: "前の run の生成物を使って途中から再開しながら、正本への修正を反映するため（AS-BUILT §5.8）"
+          source_model: "条件: resume の引き継ぎ元とマージ, バリエーション: 引き継ぎ元指定（resume）, 情報: 実行ワークスペース, 実行ジャーナル（journal.jsonl）"
+          confidence: "high"
+    - id: "tier-plugin"
+      name: "プラグイン実行"
+      description: "プロセスタイプごとの実行方式を提供する拡張ポイント。組込みプラグイン群（収集系・データストア系・検証系・実行系・リモートアクセス系）とプロジェクト側カスタムプラグインの 2 層構造。CLI 本体から外部プロセスとして任意言語スクリプトを起動する"
+      technology_candidates:
+        - "外部プロセス実行（任意言語スクリプト・env 注入）"
+        - "リモート接続 CLI（ssh / scp）"
+        - "データストアクライアント CLI（RDB / KVS クライアント）"
+        - "負荷試験・E2E 実行 OSS（k6 等）"
+      policies:
+        - id: "SP-104"
+          name: "エビデンスディレクトリ規約と期待値比較"
+          description: "収集系プラグイン（collectFile / exportXxx）の出力構造と compare の expect 構造を同型にするディレクトリ規約を第 3 の互換境界として文書化する。compare は compare-files（ファイル比較 OSS）で期待値とエビデンスを比較し、不一致は on_mismatch に従い、error（既定）なら該当ステップの Error として既存のエラー時停止・Blocked 伝播に載せ、warn なら Warn として続行する。比較処理自体のエラーは常に Error とする"
+          reason: "期待値比較の失敗検知と調査を既存の結果確認手段（status / report / OTel トレース）に一元化するため"
+          source_model: "条件: エビデンスディレクトリ規約, 比較不一致はステップ失敗, 情報: 期待値（expect）, エビデンス, 比較結果, 外部システム: compare-files（ファイル比較 OSS）"
+          confidence: "medium"
+      rules:
+        - id: "SR-110"
+          name: "compareRegex の比較の素通り防止"
+          description: "compareRegex は、比較対象設定（config/compare_target.csv）が無い・データ行が 0 件・書式が不正・左右のディレクトリが expect/ と actual/ の収集系 process 配下を指さない、のいずれかなら終了コード 6 とする。on_mismatch は未定義のときだけ既定の error とし、明示的な空文字を含む error・warn 以外の値も終了コード 6 とする。比較後に結果（result/）が出ていない場合や、古い actual/・result/ を消せない場合も同じ。resume で過去の evidence/ を引き継ぐときは、収集ステップが自分の出す時刻入りファイルの前回分を削除してから書き出す"
+          reason: "比較しないまま、または古いファイルとの比較で合格するのを防ぐため（AS-BUILT §4.11.1）"
+          source_model: "条件: compareRegex 比較の素通り防止, resume 時の compareRegex 比較対象の入れ替え, 情報: 比較対象設定（compare_target.csv）, 外部システム: compare-files（ファイル比較 OSS）, 状態モデル「ステップ実行ステータス」"
+          confidence: "high"
+        - id: "SR-111"
+          name: "外部ツールの解決順"
+          description: "外部ツールは、永続キャッシュ → 設定と同じ版のイメージ同梱版 の順に探し、どちらにも無ければ未導入とする。版を照合するのは同梱版だけで、永続キャッシュは版を照合せずに優先する（設定の版を変えたら、キャッシュを消して取得し直す）。導入済みの判定と実行時で同じ順を使う。同梱版の場所は環境変数 stfw_plugin_bundled_dir で受け取り、stfw は注入しない。collectLog は arch ごとに判定する。同梱版と設定の版が違い、キャッシュも無い場合は、原因と対処を stderr に示して終了コード 6 とする"
+          reason: "stfw:full ではダウンロードせずに実行でき、設定と版の違う同梱版を黙って使わないようにするため（AS-BUILT §4.8）"
+          source_model: "条件: 外部ツールの解決順, 外部ツール設定の適用範囲, バリエーション: Docker イメージ構成, 情報: プラグイン, 外部システム: grafana k6, compare-files（ファイル比較 OSS）, logfilter（ログ収集 OSS）"
+          confidence: "high"
+    - id: "tier-file-datastore"
+      name: "ファイルデータストア"
+      description: "プロジェクトディレクトリ配下のファイルベース永続化。外部データストア（RDB / KVS 等）を持たない。実行ジャーナル（追記専用 JSONL）・設定 YAML・age 暗号化ファイル・エビデンス・静的 HTML を保持する"
+      technology_candidates:
+        - "ローカルファイルシステム（YAML / JSONL / CSV / 静的 HTML）"
+        - "追記専用イベントログ（JSONL）"
+        - "公開鍵暗号化ファイル（age）"
+      policies: []
+      rules:
+        - id: "SR-202"
+          name: "派生データの gitignore"
+          description: "compare の result ディレクトリと actual ディレクトリ（収集系 process の evidence/ 配下の各ファイルへの symlink）は gitignore 対象とし、版管理へ混入させない"
+          reason: "再生成可能な派生データとテスト資産（期待値・シナリオ）を分離するため"
+          source_model: "情報: 比較結果"
+          confidence: "medium"
+data_architecture:
+  entities:
+    - id: "E-025"
+      name: "比較結果"
+      source_info: "情報: 比較結果"
+      model_type: "event"
+      attributes:
+        - name: "result_dir"
+          type: "string"
+          description: "result ディレクトリ（gitignore 対象）"
+          nullable: false
+          primary_key: true
+        - name: "actual_dir"
+          type: "string"
+          description: "actual ディレクトリ（収集系 process の evidence/ 配下の各ファイルへの symlink で組み立てる。actual/{収集系 process 名}/ は evidence/ が空でも作るが、その配下の空のディレクトリは再現しない。gitignore 対象）"
+          nullable: false
+          primary_key: false
+        - name: "comparison_result"
+          type: "string"
+          description: "比較成否（一致 / 不一致 / 比較処理のエラー）"
+          nullable: false
+          primary_key: false
+      relationships:
+        - target_entity: "E-024"
+          type: "1:1"
+          description: "エビデンス（actual）を入力とする"
+        - target_entity: "E-023"
+          type: "N:1"
+          description: "期待値（expect）を比較基準とする"
+        - target_entity: "E-018"
+          type: "1:1"
+          description: "比較不一致は on_mismatch に従い該当ステップの Error（既定）または Warn、比較処理のエラーは常に Error として反映される"
+    - id: "E-028"
+      name: "実行ワークスペース"
+      source_info: "情報: 実行ワークスペース"
+      model_type: "resource_mutable"
+      attributes:
+        - name: "workspace_dir"
+          type: "string"
+          description: ".stfw/runs/{run_id}/workspace/{scenario_name}/"
+          nullable: false
+          primary_key: true
+        - name: "scenario_copy"
+          type: "text"
+          description: "正本から複製したシナリオ定義"
+          nullable: false
+          primary_key: false
+        - name: "generated_files"
+          type: "text"
+          description: "実行時の生成物（evidence/・actual/・result/ 等）"
+          nullable: false
+          primary_key: false
+      relationships:
+        - target_entity: "E-015"
+          type: "N:1"
+          description: "run ごと・シナリオごとに作る。保存期間を過ぎると run ディレクトリごと削除する"
+        - target_entity: "E-009"
+          type: "N:1"
+          description: "正本のシナリオを複製する"
+        - target_entity: "E-024"
+          type: "1:N"
+          description: "エビデンスの出力先"
+        - target_entity: "E-025"
+          type: "1:N"
+          description: "比較結果の出力先"
+    - id: "E-029"
+      name: "比較対象設定（compare_target.csv）"
+      source_info: "情報: 比較対象設定（compare_target.csv）"
+      model_type: "resource_mutable"
+      attributes:
+        - name: "file_path"
+          type: "string"
+          description: "config/compare_target.csv（compareRegex のプロセスディレクトリ配下。必須・版管理対象）"
+          nullable: false
+          primary_key: true
+        - name: "target_rows"
+          type: "text"
+          description: "データ行（左ディレクトリ, 右ディレクトリ, ファイル名の正規表現）。探すのは指定ディレクトリの直下だけで、名前順で最初に一致した 1 件を比較する。CSV に書かなかったファイルは比較しない"
+          nullable: false
+          primary_key: false
+      relationships:
+        - target_entity: "E-011"
+          type: "1:1"
+          description: "compareRegex のプロセスに置く"
+        - target_entity: "E-023"
+          type: "N:M"
+          description: "左ディレクトリで期待値を指す"
+        - target_entity: "E-024"
+          type: "N:M"
+          description: "右ディレクトリ（actual/）でエビデンスを指す"
+  storage_mapping:
+    - entity_id: "E-024"
+      storage_type: "file"
+      reason: "エビデンスディレクトリ規約に従うローカル保管。実行ワークスペース（E-028）の中に置き、run ディレクトリと共に保存期間で削除する"
+      confidence: "high"
+    - entity_id: "E-028"
+      storage_type: "file"
+      reason: ".stfw/runs/{run_id}/workspace/ 配下のディレクトリ"
+      confidence: "high"
+    - entity_id: "E-029"
+      storage_type: "file"
+      reason: "プロセスの config/ 配下の CSV ファイル（テスト資産として版管理対象）"
+      confidence: "high"
+  diagram_mermaid: |
+    erDiagram
+      STFW_HONTAI ||--o{ PLUGIN : bundles
+      PROJECT }o--|| STFW_HONTAI : managed_by
+      PROJECT ||--|| STFW_YML : has
+      PROJECT ||--o{ INVENTORY : has
+      PROJECT ||--|| ENCRYPT_KEY : has
+      ENCRYPT_KEY ||--o{ PASSWORD : encrypts
+      INVENTORY ||--o{ PASSWORD : targets
+      INVENTORY ||--o{ KNOWN_HOSTS : registers
+      PROJECT ||--o{ SCENARIO : contains
+      SCENARIO ||--o{ BIZDATE : contains
+      BIZDATE ||--o{ PROCESS : contains
+      PROCESS ||--o{ PROCESS : parallel_children
+      PROCESS ||--o{ STEP_SCRIPT : contains
+      PROCESS ||--|| CONFIG_YML : configured_by
+      PROCESS }o--|| PLUGIN : executed_by
+      SCENARIO ||--o{ METADATA : described_by
+      SCENARIO ||--o| SCENARIO_SPEC : reversed_to
+      SCENARIO ||--o| SCENARIO_DOC : documented_as
+      SCENARIO_SPEC ||--|| SCENARIO_DOC : paired_with
+      RUN }o--o{ SCENARIO : executes
+      RUN ||--|| JOURNAL : records
+      RUN ||--o{ RUN_CONTEXT : holds
+      RUN ||--o{ RUN_WORKSPACE : isolates
+      SCENARIO ||--o{ RUN_WORKSPACE : copied_to
+      RUN_WORKSPACE ||--o{ EVIDENCE : stores
+      RUN_WORKSPACE ||--o{ COMPARE_RESULT : stores
+      PROCESS ||--o| COMPARE_TARGET : configured_by
+      COMPARE_TARGET }o--o{ EXPECT : selects
+      COMPARE_TARGET }o--o{ EVIDENCE : selects
+      JOURNAL ||--o{ STEP_RESULT : contains
+      JOURNAL ||--|| OTEL_TRACE : projected_to
+      JOURNAL ||--o{ HTML_REPORT : projected_to
+      SCENARIO ||--o{ EXPECT : keeps
+      PROCESS ||--o{ EVIDENCE : collects
+      EXPECT ||--|| EVIDENCE : corresponds
+      EVIDENCE ||--|| COMPARE_RESULT : compared_as
+      COMPARE_RESULT ||--|| STEP_RESULT : reflected_in
+      GUIDE ||--o{ PLUGIN : guides
