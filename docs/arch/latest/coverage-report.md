@@ -1,7 +1,7 @@
 # アーキテクチャ設計 要件網羅率レポート
 
-- arch-design: 20270101_193406_arch_update_for_v180_backlog
-- arch-design 作成日時: 2027-01-01T19:34:06
+- arch-design: 20270101_231634_arch_fix_retention_key
+- arch-design 作成日時: 2027-01-01T23:16:34
 
 ## 網羅率サマリ
 

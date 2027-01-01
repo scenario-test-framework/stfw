@@ -1,8 +1,8 @@
 version: "1.0"
-event_id: "20270101_193406_arch_update_for_v180_backlog"
-created_at: "2027-01-01T19:34:06"
-source: "v1.8.0 以前の RDRA の条件・情報の反映漏れに基づく設計更新（docs/AS-BUILT.md §4.8・§4.11.1・§5.6〜§5.8）"
-trigger_event: "rdra:20261125_044114_compare_regex_process_type, rdra:20261125_050658_reflect_run_workspace_resume_bundled_tools"
+event_id: "20270101_231634_arch_fix_retention_key"
+created_at: "2027-01-01T23:16:34"
+source: "設計 SR-002（実行ログ運用）に残っていた旧設定名の修正（docs/AS-BUILT.md §5.6）"
+trigger_event: "rdra:20261125_050658_reflect_run_workspace_resume_bundled_tools"
 
 technology_context:
   languages:
@@ -331,7 +331,7 @@ system_architecture:
           confidence: "user"
         - id: "SR-002"
           name: "実行ログ運用"
-          description: "実行ログは stderr への構造化ログ（シークレットマスキング済み）として出力する（stdout はコマンド出力専用）。ファイルログ（.stfw/stfw.log への集約・日次ローテーション・terminal 実行時のカラー出力）は要求撤回により持たない。ログレベル（trace〜error、デフォルト info）は stfw.yml またはコマンドオプションで変更できる。ログの保管は呼び出し元（terminal / CI のログ保持）に委ね、実行結果の保管期間（1 ヶ月）は実行ジャーナル・HTML レポートのハウスキープ（stfw.housekeep.retention）で担保する"
+          description: "実行ログは stderr への構造化ログ（シークレットマスキング済み）として出力する（stdout はコマンド出力専用）。ファイルログ（.stfw/stfw.log への集約・日次ローテーション・terminal 実行時のカラー出力）は要求撤回により持たない。ログレベル（trace〜error、デフォルト info）は stfw.yml またはコマンドオプションで変更できる。ログの保管は呼び出し元（terminal / CI のログ保持）に委ね、実行結果の保管期間（1 ヶ月）は実行ジャーナル・HTML レポートのハウスキープ（stfw.housekeep.retention_days）で担保する"
           reason: "NFR C.6.1.1 ログ保管期間(Lv1) / C.6.1.2 ログ種別への対応。ユーザー指定: ファイルログ要求（DIST-002）はプロダクトオーナー決定で撤回され、stderr 構造化ログと HTML レポート・OTLP トレースの可視化で運用要求を満たす"
           source_model: "情報: 実行ログ, バリエーション: ログレベル, NFR C.6.1.1, NFR C.6.1.2"
           confidence: "user"

@@ -1,0 +1,21 @@
+meta:
+  event_id: "20270101_231634_arch_fix_retention_key"
+  trigger_event: "rdra:20261125_050658_reflect_run_workspace_resume_bundled_tools"
+  created_at: "2027-01-01T23:16:34"
+system_architecture:
+  tiers:
+    - id: "tier-cli"
+      name: "CLI 本体（stfw コマンド）"
+      description: "Go 単一バイナリの CLI。presentation〜gateway の 5 層と実行エンジン（内蔵ランナー）を内包し、init / new / scaffold / validate / run / status / report / inventory / secret / ssh / plugin / scenario の各コマンドを提供する"
+      technology_candidates:
+        - "CLI（単一バイナリ配布・ランタイム依存なし）"
+        - "内蔵実行エンジン（木構造の逐次実行 + parallel 子プロセス並走）"
+        - "構造化ログ（stderr 出力）"
+      policies: []
+      rules:
+        - id: "SR-002"
+          name: "実行ログ運用"
+          description: "実行ログは stderr への構造化ログ（シークレットマスキング済み）として出力する（stdout はコマンド出力専用）。ファイルログ（.stfw/stfw.log への集約・日次ローテーション・terminal 実行時のカラー出力）は要求撤回により持たない。ログレベル（trace〜error、デフォルト info）は stfw.yml またはコマンドオプションで変更できる。ログの保管は呼び出し元（terminal / CI のログ保持）に委ね、実行結果の保管期間（1 ヶ月）は実行ジャーナル・HTML レポートのハウスキープ（stfw.housekeep.retention_days）で担保する"
+          reason: "NFR C.6.1.1 ログ保管期間(Lv1) / C.6.1.2 ログ種別への対応。ユーザー指定: ファイルログ要求（DIST-002）はプロダクトオーナー決定で撤回され、stderr 構造化ログと HTML レポート・OTLP トレースの可視化で運用要求を満たす"
+          source_model: "情報: 実行ログ, バリエーション: ログレベル, NFR C.6.1.1, NFR C.6.1.2"
+          confidence: "user"
