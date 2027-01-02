@@ -216,7 +216,7 @@ secret は `stfw secret keygen` で鍵を作り、`stfw secret set postgres appu
 （収集済みエビデンス・実行時生成物）を引き継いだ上で、`scenario/` 正本への修正が優先されます:
 
 ```console
-$ stfw run --resume --from _020_20240101/_50_assert_compare daily-balance   # 最新 run から再開
+$ stfw run --resume --from _020_20240101/_50_assert_compare daily-balance   # 最新の完了済み run から再開
 $ stfw run --resume=_20260723120000_100 --only _020_20240101 daily-balance  # run_id を明示指定
 ```
 
@@ -296,6 +296,8 @@ stfw run {scenario} --only _20_20240102/_30_batch_scripts   # 指定ノードだ
 
 スキップしたノードは実行もジャーナル記録もされません。飛ばしたノードの副作用
 （データ投入等）は再現されないため、前提が満たされていることは利用者が保証してください。
+収集済みエビデンスなど前 run の生成物を使うノード（compare など）から始めるときは、`--resume` を
+併用してください（§5）。付けないと、前 run の生成物は参照されません。
 
 `stfw run` はプラグインの外部バイナリを自動 install しません。k6（invokeRest/invokeWeb）や
 compare-files（compare / compareRegex）を使うシナリオは、事前に `stfw plugin install {type}` が必要です

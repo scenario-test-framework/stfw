@@ -220,7 +220,7 @@ Arrange → Act → Collect → Assert のシナリオテストを部品の組�
 | `stfw scenario reverse <name> [-o dir]` | シナリオから spec (`.yml`) + doc (`.md`) をセット生成 (tree → spec + doc、既定出力先 `docs/`) |
 | `stfw scenario scaffold <spec.yml> [--sync]` | spec からシナリオ骨格を生成 (spec → tree、往復の入口)。既存シナリオは `--sync` で差分同期 (追加/維持/削除) |
 | `stfw validate [scenario...]` | ディレクトリ規約・プラグイン解決の静的検証 |
-| `stfw run [--dry-run] [--from <path>] [--only <path>] <scenario...>` | シナリオの一括自動実行。`--from` は指定ノードから再開、`--only` は指定サブツリーのみピンポイント実行 (path は `{bizdate_dir}[/{process_dir}]`) |
+| `stfw run [--dry-run] [--from <path>] [--only <path>] [--resume[=<run_id>]] <scenario...>` | シナリオの一括自動実行。`--from` は指定ノードから実行、`--only` は指定サブツリーのみピンポイント実行 (path は `{bizdate_dir}[/{process_dir}]`)、`--resume` は前の run の生成物を引き継ぐ (既定は最新の完了済み run) |
 | `stfw status [run_id]` | 実行結果ツリーの表示 |
 | `stfw report [run_id] [--out dir]` | HTML レポート再生成 |
 | `stfw inventory list/exists` | ホストグループの参照 |
