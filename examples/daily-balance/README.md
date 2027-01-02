@@ -11,7 +11,7 @@ index
   - [updateBizdate — SUT の業務日付を進める](#updatebizdate--sut-の業務日付を進める)
 - [わざと失敗させてみる](#わざと失敗させてみる)
   - [パターン 1: `error` — 最初の比較 NG で止まる（既定）](#パターン-1-error--最初の比較-ng-で止まる既定)
-  - [直して部分実行で確認する（`--only` / `--from`）](#直して部分実行で確認する--only----from)
+  - [直して部分実行で確認する（`--resume` + `--only` / `--from`）](#直して部分実行で確認する--resume----only----from)
   - [パターン 2: `warn` — 完走して比較 NG を鳥瞰する](#パターン-2-warn--完走して比較-ng-を鳥瞰する)
 - [ドキュメント / spec（ラウンドトリップ）](#ドキュメント--specラウンドトリップ)
 - [ディレクトリ](#ディレクトリ)
@@ -166,7 +166,7 @@ SUT の業務日付テーブル `biz_calendar`（単一行 `id='system'`）を�
 
 Assert が本当に効いていることを確かめるには、期待値を書き換えて再実行します。
 比較不一致の扱いは compare プラグインの `on_mismatch` 設定で **2 つの運用モード**から選べるため、
-ここで両方を試します。あわせて、失敗からの立て直しに使う**部分実行**（`--only` / `--from`）も
+ここで両方を試します。あわせて、失敗からの立て直しに使う**部分実行**（`--only` / `--from`。前回の続きから始めるには `--resume` を併用）も
 ここで試します。
 
 | モード | `on_mismatch` | 不一致時の挙動 | 用途 |
@@ -186,31 +186,36 @@ echo $?   # => 6 (Error)
 `_020` の compare が差分を検出して **Error** になり、後続の `_030_20240102`（Day2）は
 実行されません（レポートにも現れません）。回帰を即検知できる一方、Day2 の比較結果は分かりません。
 
-### 直して部分実行で確認する（`--only` / `--from`）
+### 直して部分実行で確認する（`--resume` + `--only` / `--from`）
 
 Error を直すとき、毎回シナリオ全体を回し直す必要はありません。**部分実行**を使います
 （パスはシナリオ相対の `{bizdate_dir}[/{process_dir}]`。`--from` / `--only` は排他）。
+compare は前回の run が収集したエビデンスを読むため、**`--resume`** で前回の run から引き継ぎます
+（付けないと `evidence not found` で Error になります）。
 
 ```sh
 # 1. 失敗した compare だけをピンポイント再実行し、NG を再現する (全体を回さないので数秒)
-docker compose run --rm stfw run --only _020_20240101/_50_assert_compare daily-balance
+docker compose run --rm stfw run --resume --only _020_20240101/_50_assert_compare daily-balance
 echo $?   # => 6 (期待値はまだ間違ったまま)
 
 # 2. 期待値を直し (9999 → 1500)、compare だけで修正を確認する
 vi stfw/scenario/daily-balance/_020_20240101/_50_assert_compare/expect/_40_collect_exportPostgres/appdb/accounts.csv
-docker compose run --rm stfw run --only _020_20240101/_50_assert_compare daily-balance
+docker compose run --rm stfw run --resume --only _020_20240101/_50_assert_compare daily-balance
 echo $?   # => 0 (修正 OK)
 
 # 3. エラー箇所から最後まで再開する (Day1 のデータ投入・Act はやり直さない)
-docker compose run --rm stfw run --from _020_20240101/_50_assert_compare daily-balance
+docker compose run --rm stfw run --resume --from _020_20240101/_50_assert_compare daily-balance
 echo $?   # => 0 (compare 以降 → Day2 まで完走)
 ```
 
+- **`--resume`**: 最新の完了済み run（失敗で終わったものも含む）の収集結果を引き継ぐ。期待値などの
+  修正は `scenario/` 側が優先される。間に別の run を挟んだときは `--resume={run_id}` で引き継ぎ元を指定する
 - **`--only`**: 指定サブツリーだけ実行する。シナリオ変更時のピンポイント動作確認向け
   （「期待値や比較レイアウトを直す → compare だけ回す」の高速イテレーション）
 - **`--from`**: 指定ノードから最後まで実行する。準備不足などで Error 終了した run を、
   直した箇所から再開する用途向け
-- スキップしたノードの副作用（データ投入等）は再現されません。部分実行は **DB 等の外部状態が
+- スキップしたノードの副作用（データ投入等）は再現されません。`--resume` が引き継ぐのは実行ワークスペースの
+  ファイルだけなので、部分実行は **DB 等の外部状態が
   前回 run の続きで残っていること**が前提です（本例ではコンテナが起動している限り成立）
 
 ### パターン 2: `warn` — 完走して比較 NG を鳥瞰する
